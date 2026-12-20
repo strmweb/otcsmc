@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMC Generator</title>
+  <style>
+    :root {
+      --bg: #0a0c0f;
+      --panel: #11151b;
+      --border: #232b36;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --up: #16a34a;
+      --down: #dc2626;
+      --wait: #d97706;
+      --accent: #2563eb;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .timer { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+    label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; }
+    input, select, button {
+      width: 100%; background: #0b0e13; color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px; padding: 9px 10px; font-size: 13px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: #3b82f6; }
+    .btn-gen { background: var(--accent); border-color: var(--accent); font-size: 14px; padding: 11px; }
+    .btn-up { background: #14532d; border-color: var(--up); color: #4ade80; }
+    .btn-down { background: #7f1d1d; border-color: var(--down); color: #f87171; }
+    .btn-wait { background: #78350f; border-color: var(--wait); color: #fbbf24; }
+    .canvas-box {
+      position: relative; min-height: 360px; border: 1px dashed #334155; border-radius: 8px;
+      background: #07090c; display: flex; align-items: center; justify-content: center; overflow: hidden;
+      touch-action: none;
+    }
+    canvas { max-width: 100%; max-height: 68vh; display: block; cursor: crosshair; }
+    .placeholder { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+    .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 680px) { .compare-grid { grid-template-columns: 1fr; } }
+    .compare-box {
+      background: #0b0e13; border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .compare-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .compare-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .signal { font-size: 14px; font-weight: 800; padding: 5px 10px; border-radius: 6px; border: 1px solid transparent; white-space: nowrap; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); }
+    .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; vertical-align: middle; }
+    .thoughts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 780px) { .thoughts-grid { grid-template-columns: 1fr; } }
+    .thought-card {
+      background: #0b0e13; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .thought-tag { font-size: 12px; font-weight: 700; color: #93c5fd; }
+    .thought-tag.api { color: #86efac; }
+    .out {
+      white-space: pre-wrap; font-size: 12.5px; line-height: 1.5;
+      min-height: 96px; max-height: 340px; overflow-y: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 6px; text-align: left; }
+    th { color: var(--muted); font-weight: 500; }
+    .crop-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* Блок радио / фрейм с масштабированием и управлением */
+    .radio-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .radio-toolbar button { width: auto; padding: 6px 10px; font-size: 12px; }
+    .radio-toolbar button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .radio-toolbar input[type="range"] { width: 110px; padding: 0; accent-color: #2563eb; }
+    .radio-viewport {
+      position: relative; width: 100%; height: 480px; border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden; background: #07090c;
+    }
+    .radio-stage {
+      width: 100%; height: 100%; transform-origin: 0 0; will-change: transform;
+    }
+    .radio-stage iframe { width: 100%; height: 100%; border: 0; display: block; background: #07090c; }
+    .radio-overlay {
+      position: absolute; inset: 0; z-index: 5; display: none; cursor: grab; touch-action: none;
+    }
+    .radio-viewport.pan-mode .radio-overlay { display: block; }
+    .radio-viewport.pan-mode .radio-overlay:active { cursor: grabbing; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SMC Generator</h1>
+      <div class="sub">Авторасчёт уровней, OB, FVG, фракталов и волн от конца графика как точки входа</div>
+    </div>
+    <div class="timer" id="timerDisplay">00:00</div>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="row">
+        <div>
+          <label>Скриншот (файл, drag&amp;drop или Ctrl+V)</label>
+          <input type="file" id="fileInput" accept="image/*" />
+        </div>
+        <div>
+          <label>Таймфрейм</label>
+          <select id="tf">
+            <option>M1</option><option>M2</option><option selected>M5</option>
+            <option>M15</option><option>M30</option><option>H1</option><option>H4</option>
+          </select>
+        </div>
+        <div>
+          <label>Экспирация</label>
+          <select id="exp">
+            <option value="60">1 мин</option>
+            <option value="180">3 мин</option>
+            <option value="300" selected>5 мин</option>
+            <option value="600">10 мин</option>
+            <option value="900">15 мин</option>
+            <option value="1800">30 мин</option>
+            <option value="3600">1 час</option>
+          </select>
+        </div>
+        <div>
+          <label>Модель Gemini</label>
+          <select id="model">
+            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
+            <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn-gen" id="runBtn" onclick="runGenerator()">Запустить генератор</button>
+
+      <div class="crop-bar">
+        <span class="sub" id="cropInfo">Обведи область графика прямо на скриншоте — она запомнится и обрежется при запуске.</span>
+        <button style="width:auto; padding:5px 10px; font-size:12px;" onclick="resetCrop()">Сбросить область</button>
+      </div>
+
+      <div class="canvas-box" id="dropZone">
+        <div class="placeholder" id="placeholder">
+          Загрузи, перетащи или вставь (<b>Ctrl+V</b>) скриншот графика. Конец графика справа берётся за точку входа.
+        </div>
+        <canvas id="canvas" style="display:none;"></canvas>
+      </div>
+
+      <div class="legend">
+        <span><i class="dot" style="background:#38bdf8;"></i>Уровни</span>
+        <span><i class="dot" style="background:#60a5fa;"></i>OB Bull</span>
+        <span><i class="dot" style="background:#f87171;"></i>OB Bear</span>
+        <span><i class="dot" style="background:#fbbf24;"></i>Imbalance (FVG)</span>
+        <span><i class="dot" style="background:#a855f7;"></i>Фракталы / волны</span>
+        <span><i class="dot" style="background:#22c55e;"></i>Прогноз траектории</span>
+      </div>
+
+      <!-- Два результата сразу рядом -->
+      <div class="compare-grid">
+        <div class="compare-box">
+          <div class="compare-head">
+            <span class="compare-title">Локальный расчёт</span>
+            <span id="localBadge" class="signal btn-wait">ОЖИДАНИЕ</span>
+          </div>
+          <div id="metrics" class="sub">Ожидает запуска генератора</div>
+        </div>
+
+        <div class="compare-box">
+          <div class="compare-head">
+            <span class="compare-title">Результат по ключу (Gemini)</span>
+            <span id="apiBadge" class="signal btn-wait">ОЖИДАНИЕ</span>
+          </div>
+          <div id="apiMeta" class="sub">Ключ не проверялся</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button onclick="saveLog('WIN')">ПЛЮС</button>
+        <button onclick="saveLog('LOSS')">МИНУС</button>
+        <button onclick="saveLog('SKIP')">ПРОПУСК</button>
+        <button onclick="stopTimer()">Сброс таймера</button>
+      </div>
+
+      <div class="row" style="grid-template-columns: 1fr auto;">
+        <input type="password" id="apiKey" placeholder="Gemini API Key (опционально, для AI-подтверждения)" />
+        <button style="width:auto; padding:9px 14px;" onclick="saveKey()">Сохранить ключ</button>
+      </div>
+
+      <!-- Подписанный разбор мыслей обоих расчётов -->
+      <div class="thoughts-grid">
+        <div class="thought-card">
+          <div class="thought-tag">[ЛОКАЛЬНЫЙ] Что он думает</div>
+          <div class="out" id="localOut">Запусти генератор, чтобы увидеть пиксельный разбор уровней, OB, FVG, фракталов и траектории от правого края.</div>
+        </div>
+        <div class="thought-card">
+          <div class="thought-tag api">[ПО КЛЮЧУ / GEMINI] Что он думает</div>
+          <div class="out" id="aiOut">Если задан ключ Gemini, здесь появится разбор структуры, волн, причины сигнала и условия отмены.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0; font-size:14px;">Журнал (localStorage)</h2>
+        <button style="width:auto; padding:5px 10px; font-size:12px;" onclick="clearLogs()">Очистить</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Время</th><th>ТФ</th><th>Эксп.</th><th>Локальный</th><th>По ключу</th><th>Оценка</th><th>Итог</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Фрейм Shoutcast с зумом и перетаскиванием -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2 style="margin:0; font-size:14px;">Радио (Shoutcast)</h2>
+        <div class="radio-toolbar">
+          <button type="button" id="radioModeClick" class="active" onclick="setRadioPanMode(false)">Клик по сайту</button>
+          <button type="button" id="radioModePan" onclick="setRadioPanMode(true)">Двигать / Зум</button>
+          <button type="button" onclick="adjustRadioZoom(-0.15)">−</button>
+          <input type="range" id="radioZoomRange" min="0.5" max="2.5" step="0.05" value="1" oninput="setRadioZoom(Number(this.value))" />
+          <button type="button" onclick="adjustRadioZoom(0.15)">+</button>
+          <span class="sub" id="radioZoomLabel">100%</span>
+          <button type="button" onclick="resetRadioView()">Сброс</button>
+        </div>
+      </div>
+      <div class="radio-viewport" id="radioViewport">
+        <div class="radio-stage" id="radioStage">
+          <iframe
+            src="https://directory.shoutcast.com/"
+            allow="autoplay; encrypted-media"
+            referrerpolicy="no-referrer"
+          ></iframe>
+        </div>
+        <div class="radio-overlay" id="radioOverlay" title="Перетаскивай мышкой/пальцем, крути колесо или своди/разводи двумя пальцами"></div>
+      </div>
+      <div class="sub">В режиме «Клик по сайту» нажимай на станции. В режиме «Двигать / Зум» перетаскивай и масштабируй пальцами (щипок) или мышкой (перетаскивание и колесо).</div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const dropZone = document.getElementById('dropZone');
+    const placeholder = document.getElementById('placeholder');
+
+    let img = null;
+    let imgDataUrl = null;
+    let analysis = null;
+    let apiSignal = '-';
+    let timerId = null;
+    let remaining = 0;
+
+    // Сохранённая область обрезки в долях (0..1)
+    let savedCrop = JSON.parse(localStorage.getItem('smc_crop_rect') || 'null');
+    let isSelecting = false;
+    let selStart = null;
+    let currentCrop = null;
+
+    document.getElementById('apiKey').value = localStorage.getItem('smc_gemini_key') || '';
+    renderLogs();
+    updateCropInfo();
+
+    function saveKey() {
+      localStorage.setItem('smc_gemini_key', document.getElementById('apiKey').value.trim());
+      document.getElementById('apiMeta').textContent = 'Ключ сохранён локально в браузере.';
+    }
+
+    function updateCropInfo() {
+      const el = document.getElementById('cropInfo');
+      if (savedCrop) {
+        el.textContent = `Запомненная область: X ${Math.round(savedCrop.x * 100)}%, Y ${Math.round(savedCrop.y * 100)}%, W ${Math.round(savedCrop.w * 100)}%, H ${Math.round(savedCrop.h * 100)}% (будет обрезано при запуске).`;
+      } else {
+        el.textContent = 'Обведи область графика прямо на скриншоте — она запомнится и обрежется при запуске.';
+      }
+    }
+
+    function resetCrop() {
+      savedCrop = null;
+      currentCrop = null;
+      localStorage.removeItem('smc_crop_rect');
+      updateCropInfo();
+      if (img) drawPreview();
+    }
+
+    function drawPreview() {
+      if (!img) return;
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+
+      const box = currentCrop || savedCrop;
+      if (box) {
+        const x = box.x * canvas.width;
+        const y = box.y * canvas.height;
+        const w = box.w * canvas.width;
+        const h = box.h * canvas.height;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(0, 0, canvas.width, y);
+        ctx.fillRect(0, y + h, canvas.width, canvas.height - (y + h));
+        ctx.fillRect(0, y, x, h);
+        ctx.fillRect(x + w, y, canvas.width - (x + w), h);
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = Math.max(2, canvas.width / 350);
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      }
+    }
+
+    function getCanvasNormPos(e) {
+      const r = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: Math.max(0, Math.min(1, (clientX - r.left) / r.width)),
+        y: Math.max(0, Math.min(1, (clientY - r.top) / r.height))
+      };
+    }
+
+    function onStartSelect(e) {
+      if (!img) return;
+      isSelecting = true;
+      selStart = getCanvasNormPos(e);
+      currentCrop = { x: selStart.x, y: selStart.y, w: 0, h: 0 };
+      drawPreview();
+    }
+    function onMoveSelect(e) {
+      if (!isSelecting || !img) return;
+      if (e.cancelable) e.preventDefault();
+      const p = getCanvasNormPos(e);
+      currentCrop = {
+        x: Math.min(selStart.x, p.x),
+        y: Math.min(selStart.y, p.y),
+        w: Math.abs(p.x - selStart.x),
+        h: Math.abs(p.y - selStart.y)
+      };
+      drawPreview();
+    }
+    function onEndSelect() {
+      if (!isSelecting || !img) return;
+      isSelecting = false;
+      if (currentCrop && currentCrop.w > 0.05 && currentCrop.h > 0.05) {
+        savedCrop = currentCrop;
+        localStorage.setItem('smc_crop_rect', JSON.stringify(savedCrop));
+        updateCropInfo();
+      }
+      currentCrop = null;
+      drawPreview();
+    }
+
+    canvas.addEventListener('mousedown', onStartSelect);
+    window.addEventListener('mousemove', onMoveSelect);
+    window.addEventListener('mouseup', onEndSelect);
+    canvas.addEventListener('touchstart', onStartSelect, { passive: false });
+    canvas.addEventListener('touchmove', onMoveSelect, { passive: false });
+    window.addEventListener('touchend', onEndSelect);
+
+    document.getElementById('fileInput').addEventListener('change', e => loadFile(e.target.files[0]));
+    dropZone.addEventListener('dragover', e => e.preventDefault());
+    dropZone.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+    window.addEventListener('paste', e => {
+      const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) { loadFile(item.getAsFile()); break; }
+      }
+    });
+
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        imgDataUrl = ev.target.result;
+        const i = new Image();
+        i.onload = () => {
+          img = i;
+          canvas.style.display = 'block';
+          placeholder.style.display = 'none';
+          analysis = null;
+          apiSignal = '-';
+          setBadge('localBadge', 'WAIT', 'ОЖИДАНИЕ');
+          setBadge('apiBadge', 'WAIT', 'ОЖИДАНИЕ');
+          drawPreview();
+          document.getElementById('metrics').textContent = 'Скриншот загружен. Выдели область (или сразу жми «Запустить генератор»).';
+          document.getElementById('apiMeta').textContent = 'Ожидает запуска генератора';
+        };
+        i.src = imgDataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function getCroppedImageCanvas(sourceImg) {
+      const box = savedCrop || { x: 0, y: 0, w: 1, h: 1 };
+      const sx = Math.round(sourceImg.width * box.x);
+      const sy = Math.round(sourceImg.height * box.y);
+      const sw = Math.max(10, Math.round(sourceImg.width * box.w));
+      const sh = Math.max(10, Math.round(sourceImg.height * box.h));
+      const c = document.createElement('canvas');
+      c.width = sw;
+      c.height = sh;
+      c.getContext('2d').drawImage(sourceImg, sx, sy, sw, sh, 0, 0, sw, sh);
+      return c;
+    }
+
+    function setBadge(id, code, label) {
+      const el = document.getElementById(id);
+      el.textContent = label;
+      if (code === 'UP') el.className = 'signal btn-up';
+      else if (code === 'DOWN') el.className = 'signal btn-down';
+      else el.className = 'signal btn-wait';
+    }
+
+    function parseApiSignal(text) {
+      const upper = (text || '').toUpperCase();
+      if (/\bВВЕРХ\b/.test(upper) && !/\bВНИЗ\b/.test(upper)) return 'UP';
+      if (/\bВНИЗ\b/.test(upper) && !/\bВВЕРХ\b/.test(upper)) return 'DOWN';
+      const firstLine = (text || '').split('\n')[0].toUpperCase();
+      if (firstLine.includes('ВВЕРХ')) return 'UP';
+      if (firstLine.includes('ВНИЗ')) return 'DOWN';
+      return 'WAIT';
+    }
+
+    function computeLocalSMC(croppedCanvas) {
+      const w = Math.min(croppedCanvas.width, 640);
+      const h = Math.round(croppedCanvas.height * (w / croppedCanvas.width));
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const octx = off.getContext('2d');
+      octx.drawImage(croppedCanvas, 0, 0, w, h);
+      const data = octx.getImageData(0, 0, w, h).data;
+
+      // Если пользователь сам обрезал область графика — используем её почти целиком
+      const plotX0 = Math.round(w * (savedCrop ? 0.01 : 0.04));
+      const plotX1 = Math.round(w * (savedCrop ? 0.99 : 0.84));
+      const plotY0 = Math.round(h * (savedCrop ? 0.02 : 0.22));
+      const plotY1 = Math.round(h * (savedCrop ? 0.98 : 0.56));
+
+      const cols = 48;
+      const stepX = Math.max(1, Math.floor((plotX1 - plotX0) / cols));
+      const series = [];
+
+      for (let c = 0; c < cols; c++) {
+        const x = plotX0 + c * stepX;
+        let sumY = 0, cnt = 0, minY = plotY1, maxY = plotY0, bull = 0, bear = 0;
+        for (let y = plotY0; y < plotY1; y += 2) {
+          const idx = (y * w + x) * 4;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+          if (maxC - minC > 45 && maxC > 75) {
+            sumY += y; cnt++;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            if (g > r + 20) bull++;
+            if (r > g + 20) bear++;
+          }
+        }
+        const yMid = cnt ? sumY / cnt : (series.length ? series[series.length - 1].y : (plotY0 + plotY1) / 2);
+        series.push({
+          x: x / w,
+          y: yMid / h,
+          high: (cnt ? minY : yMid) / h,
+          low: (cnt ? maxY : yMid) / h,
+          bias: bull - bear
+        });
+      }
+
+      const fractals = [];
+      for (let i = 2; i < series.length - 2; i++) {
+        if (series[i].high <= series[i-1].high && series[i].high <= series[i+1].high) {
+          fractals.push({ type: 'HIGH', x: series[i].x, y: series[i].high });
+        }
+        if (series[i].low >= series[i-1].low && series[i].low >= series[i+1].low) {
+          fractals.push({ type: 'LOW', x: series[i].x, y: series[i].low });
+        }
+      }
+
+      const levels = [];
+      const candidates = fractals.map(f => f.y).sort((a, b) => a - b);
+      for (const y of candidates) {
+        if (!levels.some(l => Math.abs(l - y) < 0.035)) levels.push(y);
+      }
+
+      const zones = [];
+      for (let i = 1; i < series.length - 1; i++) {
+        const jump = series[i - 1].y - series[i + 1].y;
+        if (Math.abs(jump) > 0.06) {
+          const isBull = jump > 0;
+          zones.push({
+            kind: isBull ? 'OB_BULL' : 'OB_BEAR',
+            x: series[Math.max(0, i - 1)].x,
+            y1: Math.min(series[i - 1].y, series[i].y) - 0.02,
+            y2: Math.max(series[i - 1].y, series[i].y) + 0.02
+          });
+          zones.push({
+            kind: 'FVG',
+            x: series[i].x,
+            y1: Math.min(series[i - 1].y, series[i + 1].y),
+            y2: Math.max(series[i - 1].y, series[i + 1].y)
+          });
+        }
+      }
+
+      const last = series[series.length - 1];
+      const prev = series[Math.max(0, series.length - 8)];
+      const slope = prev.y - last.y;
+
+      const nearestLevel = levels.reduce((best, y) => Math.abs(y - last.y) < Math.abs(best - last.y) ? y : best, last.y);
+      const distToLevel = nearestLevel - last.y;
+
+      let score = slope * 420 + (distToLevel > 0 ? 18 : -18);
+      const fvgCount = zones.filter(z => z.kind === 'FVG').length;
+      const obBullCount = zones.filter(z => z.kind === 'OB_BULL').length;
+      const obBearCount = zones.filter(z => z.kind === 'OB_BEAR').length;
+      score += (obBullCount - obBearCount) * 8;
+
+      let signal = 'WAIT';
+      if (score >= 16) signal = 'UP';
+      else if (score <= -16) signal = 'DOWN';
+
+      const expSec = Number(document.getElementById('exp').value);
+      const steps = 12;
+      const amp = Math.min(0.18, Math.max(0.05, (expSec / 3600) * 0.2 + Math.abs(slope) * 0.5));
+      const dirSign = signal === 'UP' ? -1 : signal === 'DOWN' ? 1 : (slope >= 0 ? 0.35 : -0.35);
+      const path = [];
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const wave = Math.sin(t * Math.PI * 2.5) * (amp * 0.35) * (1 - t * 0.5);
+        const y = Math.min(plotY1 / h, Math.max(plotY0 / h, last.y + dirSign * amp * t + wave));
+        path.push({ x: last.x + t * (0.98 - last.x), y });
+      }
+
+      return {
+        plotX0: plotX0 / w, plotX1: plotX1 / w,
+        entry: { x: last.x, y: last.y },
+        levels: levels.slice(0, 6),
+        fractals: fractals.slice(-10),
+        zones: zones.slice(-8),
+        fvgCount, obBullCount, obBearCount,
+        slope, distToLevel,
+        signal,
+        confidence: Math.min(92, Math.max(48, Math.round(52 + Math.abs(score)))),
+        path
+      };
+    }
+
+    function drawOverlay(croppedCanvas, res) {
+      canvas.width = croppedCanvas.width;
+      canvas.height = croppedCanvas.height;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(croppedCanvas, 0, 0);
+      const w = canvas.width, h = canvas.height;
+
+      ctx.save();
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = Math.max(1.5, w / 500);
+      ctx.strokeStyle = '#38bdf8';
+      res.levels.forEach(y => {
+        ctx.beginPath();
+        ctx.moveTo(w * res.plotX0, h * y);
+        ctx.lineTo(w * 0.98, h * y);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      res.zones.forEach(z => {
+        const x = w * z.x, y = h * z.y1, zw = w * 0.08, zh = Math.max(4, h * (z.y2 - z.y1));
+        if (z.kind === 'OB_BULL') { ctx.fillStyle = 'rgba(59,130,246,0.22)'; ctx.strokeStyle = '#60a5fa'; }
+        else if (z.kind === 'OB_BEAR') { ctx.fillStyle = 'rgba(239,68,68,0.22)'; ctx.strokeStyle = '#f87171'; }
+        else { ctx.fillStyle = 'rgba(245,158,11,0.20)'; ctx.strokeStyle = '#fbbf24'; }
+        ctx.fillRect(x, y, zw, zh);
+        ctx.strokeRect(x, y, zw, zh);
+      });
+
+      ctx.fillStyle = '#a855f7';
+      res.fractals.forEach(f => {
+        ctx.beginPath();
+        ctx.arc(w * f.x, h * f.y, Math.max(3, w / 180), 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(w * res.entry.x, h * res.entry.y, Math.max(5, w / 130), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.lineWidth = Math.max(3, w / 260);
+      ctx.strokeStyle = res.signal === 'UP' ? '#22c55e' : res.signal === 'DOWN' ? '#ef4444' : '#f59e0b';
+      ctx.beginPath();
+      res.path.forEach((p, idx) => {
+        const px = w * p.x, py = h * p.y;
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    async function runGenerator() {
+      if (!img || !imgDataUrl) {
+        document.getElementById('localOut').textContent = 'Сначала загрузи или вставь (Ctrl+V) скриншот графика.';
+        return;
+      }
+
+      // Обрезаем скриншот по запомненной области перед анализом
+      const croppedCanvas = getCroppedImageCanvas(img);
+      const croppedDataUrl = croppedCanvas.toDataURL('image/png');
+
+      analysis = computeLocalSMC(croppedCanvas);
+      drawOverlay(croppedCanvas, analysis);
+
+      const localLabel = analysis.signal === 'UP' ? 'ВВЕРХ' : analysis.signal === 'DOWN' ? 'ВНИЗ' : 'ЖДАТЬ';
+      setBadge('localBadge', analysis.signal, localLabel);
+      document.getElementById('metrics').textContent =
+        `Уровней: ${analysis.levels.length} | OB Bull: ${analysis.obBullCount} | OB Bear: ${analysis.obBearCount} | FVG: ${analysis.fvgCount} | Оценка: ${analysis.confidence}%`;
+
+      document.getElementById('localOut').textContent =
+        `[ЛОКАЛЬНЫЙ] Вердикт: ${localLabel} (${analysis.confidence}%)\n` +
+        `• Расчёт выполнен по обрезанной области графика.\n` +
+        `• Наклон у правого края: ${analysis.slope >= 0 ? 'вверх' : 'вниз'} (${analysis.slope.toFixed(3)})\n` +
+        `• Ближайший уровень: ${analysis.distToLevel >= 0 ? 'ниже точки входа (поддержка)' : 'выше точки входа (сопротивление)'}\n` +
+        `• Зоны: OB Bull ${analysis.obBullCount}, OB Bear ${analysis.obBearCount}, FVG ${analysis.fvgCount}, фракталов ${analysis.fractals.length}`;
+
+      startTimer();
+
+      const key = document.getElementById('apiKey').value.trim();
+      const out = document.getElementById('aiOut');
+      if (!key) {
+        apiSignal = '-';
+        setBadge('apiBadge', 'WAIT', 'БЕЗ КЛЮЧА');
+        document.getElementById('apiMeta').textContent = 'Ключ Gemini не задан';
+        out.textContent = '[ПО КЛЮЧУ / GEMINI] Ключ не указан — AI-разбор пропущен.';
+        return;
+      }
+
+      apiSignal = 'WAIT';
+      setBadge('apiBadge', 'WAIT', 'ЗАПРОС...');
+      document.getElementById('apiMeta').textContent = 'Запрашиваю ответ от Gemini...';
+      out.textContent = '[ПО КЛЮЧУ / GEMINI] Анализирую обрезанный график...';
+
+      const base64 = croppedDataUrl.split(',')[1];
+      const mime = 'image/png';
+      const tf = document.getElementById('tf').value;
+      const expText = document.getElementById('exp').selectedOptions[0].text;
+      const model = document.getElementById('model').value;
+
+      const prompt = `Дай краткий технический разбор по скриншоту (ТФ ${tf}, экспирация ${expText}). Правый край графика — точка входа. Одновременно оцени уровни, OB, FVG, структуру, фракталы и волны Эллиота. В первой строке напиши строго одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ, затем причину и условие отмены.`;
+
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }]
+          })
+        });
+        const data = await res.json();
+        if (data.error) {
+          apiSignal = 'ERR';
+          setBadge('apiBadge', 'WAIT', 'ОШИБКА');
+          document.getElementById('apiMeta').textContent = `Модель: ${model}`;
+          out.textContent = `[ПО КЛЮЧУ / GEMINI] Ошибка API: ${data.error.message || JSON.stringify(data.error)}`;
+          return;
+        }
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Пустой ответ.';
+        apiSignal = parseApiSignal(text);
+        const apiLabel = apiSignal === 'UP' ? 'ВВЕРХ' : apiSignal === 'DOWN' ? 'ВНИЗ' : 'ЖДАТЬ';
+        setBadge('apiBadge', apiSignal, apiLabel);
+        document.getElementById('apiMeta').textContent =
+          apiSignal === analysis.signal ? `Совпадает с локальным (${model})` : `Расходится с локальным (${model})`;
+        out.textContent = `[ПО КЛЮЧУ / GEMINI] Вердикт: ${apiLabel}\n\n${text}`;
+      } catch (e) {
+        apiSignal = 'ERR';
+        setBadge('apiBadge', 'WAIT', 'СЕТЬ');
+        document.getElementById('apiMeta').textContent = 'Ошибка соединения';
+        out.textContent = `[ПО КЛЮЧУ / GEMINI] Ошибка сети: ${e.message}`;
+      }
+    }
+
+    function startTimer() {
+      stopTimer();
+      remaining = Number(document.getElementById('exp').value);
+      renderTimer();
+      timerId = setInterval(() => {
+        remaining--;
+        renderTimer();
+        if (remaining <= 0) { stopTimer(); document.getElementById('timerDisplay').textContent = '00:00'; }
+      }, 1000);
+    }
+    function stopTimer() {
+      if (timerId) clearInterval(timerId);
+      timerId = null;
+      document.getElementById('timerDisplay').textContent = '00:00';
+    }
+    function renderTimer() {
+      const m = String(Math.floor(remaining / 60)).padStart(2, '0');
+      const s = String(remaining % 60).padStart(2, '0');
+      document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+    }
+
+    function saveLog(result) {
+      const logs = JSON.parse(localStorage.getItem('smc_gen_logs') || '[]');
+      logs.unshift({
+        time: new Date().toLocaleTimeString('ru-RU'),
+        tf: document.getElementById('tf').value,
+        exp: document.getElementById('exp').selectedOptions[0].text,
+        localSig: analysis ? analysis.signal : '-',
+        apiSig: apiSignal,
+        conf: analysis ? analysis.confidence + '%' : '-',
+        result
+      });
+      localStorage.setItem('smc_gen_logs', JSON.stringify(logs.slice(0, 50)));
+      renderLogs();
+    }
+    function renderLogs() {
+      const logs = JSON.parse(localStorage.getItem('smc_gen_logs') || '[]');
+      document.getElementById('logBody').innerHTML = logs.map(l =>
+        `<tr><td>${l.time}</td><td>${l.tf}</td><td>${l.exp}</td><td>${l.localSig || l.signal || '-'}</td><td>${l.apiSig || '-'}</td><td>${l.conf}</td><td><b>${l.result}</b></td></tr>`
+      ).join('') || '<tr><td colspan="7" style="color:#8b949e;">Пока пусто</td></tr>';
+    }
+    function clearLogs() { localStorage.removeItem('smc_gen_logs'); renderLogs(); }
+
+    // Управление масштабом и перемещением фрейма Shoutcast
+    const radioViewport = document.getElementById('radioViewport');
+    const radioStage = document.getElementById('radioStage');
+    const radioOverlay = document.getElementById('radioOverlay');
+    const radioZoomRange = document.getElementById('radioZoomRange');
+    const radioZoomLabel = document.getElementById('radioZoomLabel');
+
+    let radioScale = 1, radioX = 0, radioY = 0;
+    let radioDragging = false, radioStartX = 0, radioStartY = 0, radioPinchDist = null, radioPinchScale = 1;
+
+    function applyRadioTransform() {
+      radioScale = Math.max(0.5, Math.min(2.5, radioScale));
+      radioStage.style.width = `${100 / radioScale}%`;
+      radioStage.style.height = `${100 / radioScale}%`;
+      radioStage.style.transform = `translate(${radioX}px, ${radioY}px) scale(${radioScale})`;
+      radioZoomRange.value = radioScale.toFixed(2);
+      radioZoomLabel.textContent = `${Math.round(radioScale * 100)}%`;
+    }
+    function setRadioZoom(val) {
+      radioScale = val;
+      applyRadioTransform();
+    }
+    function adjustRadioZoom(delta) {
+      radioScale = Math.round((radioScale + delta) * 100) / 100;
+      applyRadioTransform();
+    }
+    function resetRadioView() {
+      radioScale = 1; radioX = 0; radioY = 0;
+      applyRadioTransform();
+    }
+    function setRadioPanMode(enabled) {
+      radioViewport.classList.toggle('pan-mode', enabled);
+      document.getElementById('radioModeClick').classList.toggle('active', !enabled);
+      document.getElementById('radioModePan').classList.toggle('active', enabled);
+    }
+
+    radioOverlay.addEventListener('mousedown', e => {
+      radioDragging = true;
+      radioStartX = e.clientX - radioX;
+      radioStartY = e.clientY - radioY;
+    });
+    window.addEventListener('mousemove', e => {
+      if (!radioDragging) return;
+      radioX = e.clientX - radioStartX;
+      radioY = e.clientY - radioStartY;
+      applyRadioTransform();
+    });
+    window.addEventListener('mouseup', () => { radioDragging = false; });
+
+    radioOverlay.addEventListener('wheel', e => {
+      e.preventDefault();
+      adjustRadioZoom(e.deltaY < 0 ? 0.1 : -0.1);
+    }, { passive: false });
+
+    radioOverlay.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        radioDragging = true;
+        radioStartX = e.touches[0].clientX - radioX;
+        radioStartY = e.touches[0].clientY - radioY;
+      } else if (e.touches.length === 2) {
+        radioDragging = false;
+        radioPinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        radioPinchScale = radioScale;
+      }
+    }, { passive: false });
+
+    radioOverlay.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (e.touches.length === 1 && radioDragging) {
+        radioX = e.touches[0].clientX - radioStartX;
+        radioY = e.touches[0].clientY - radioStartY;
+        applyRadioTransform();
+      } else if (e.touches.length === 2 && radioPinchDist) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        radioScale = radioPinchScale * (dist / radioPinchDist);
+        applyRadioTransform();
+      }
+    }, { passive: false });
+
+    radioOverlay.addEventListener('touchend', () => {
+      radioDragging = false;
+      radioPinchDist = null;
+    });
+
+    applyRadioTransform();
+  </script>
+</body>
+</html>
