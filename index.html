@@ -31,6 +31,7 @@
       padding: 12px; display: flex; flex-direction: column; gap: 10px;
     }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+    .stack-col { display: flex; flex-direction: column; gap: 8px; }
     label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; }
     input, select, button {
       width: 100%; background: #0b0e13; color: var(--text);
@@ -47,7 +48,7 @@
       background: #07090c; display: flex; align-items: center; justify-content: center; overflow: hidden;
       touch-action: none;
     }
-    canvas { max-width: 100%; max-height: 68vh; display: block; cursor: crosshair; }
+    canvas { max-width: 100%; max-height: 68vh; display: block; cursor: crosshair; touch-action: none; }
     .placeholder { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
     .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 680px) { .compare-grid { grid-template-columns: 1fr; } }
@@ -76,6 +77,7 @@
     th, td { border-bottom: 1px solid var(--border); padding: 6px; text-align: left; }
     th { color: var(--muted); font-weight: 500; }
     .crop-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mini-badge { font-size: 11px; color: #93c5fd; }
 
     /* Блок радио / фрейм с масштабированием и управлением */
     .radio-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -110,32 +112,38 @@
     <div class="card">
       <div class="row">
         <div>
-          <label>Скриншот (файл, drag&amp;drop или Ctrl+V)</label>
+          <label>Скрин 5м (основной, файл/drag&amp;drop/Ctrl+V)</label>
           <input type="file" id="fileInput" accept="image/*" />
         </div>
         <div>
-          <label>Таймфрейм</label>
-          <select id="tf">
-            <option>M1</option><option>M2</option><option selected>M5</option>
-            <option>M15</option><option>M30</option><option>H1</option><option>H4</option>
-          </select>
+          <label>Доп. скрин 1м (опционально для уточнения)</label>
+          <input type="file" id="fileInputM1" accept="image/*" />
         </div>
-        <div>
-          <label>Экспирация</label>
-          <select id="exp">
-            <option value="60">1 мин</option>
-            <option value="180">3 мин</option>
-            <option value="240">4 мин</option>
-            <option value="300" selected>5 мин</option>
-            <option value="360">6 мин</option>
-            <option value="420">7 мин</option>
-            <option value="480">8 мин</option>
-            <option value="540">9 мин</option>
-            <option value="600">10 мин</option>
-            <option value="900">15 мин</option>
-            <option value="1800">30 мин</option>
-            <option value="3600">1 час</option>
-          </select>
+        <div class="stack-col">
+          <div>
+            <label>Таймфрейм (основной)</label>
+            <select id="tf">
+              <option>M1</option><option>M2</option><option selected>M5</option>
+              <option>M15</option><option>M30</option><option>H1</option><option>H4</option>
+            </select>
+          </div>
+          <div>
+            <label>Экспирация</label>
+            <select id="exp">
+              <option value="60">1 мин</option>
+              <option value="180">3 мин</option>
+              <option value="240">4 мин</option>
+              <option value="300" selected>5 мин</option>
+              <option value="360">6 мин</option>
+              <option value="420">7 мин</option>
+              <option value="480">8 мин</option>
+              <option value="540">9 мин</option>
+              <option value="600">10 мин</option>
+              <option value="900">15 мин</option>
+              <option value="1800">30 мин</option>
+              <option value="3600">1 час</option>
+            </select>
+          </div>
         </div>
         <div>
           <label>Модель Gemini</label>
@@ -149,13 +157,17 @@
       <button class="btn-gen" id="runBtn" onclick="runGenerator()">Запустить генератор</button>
 
       <div class="crop-bar">
-        <span class="sub" id="cropInfo">Обведи область графика прямо на скриншоте — она запомнится и обрежется при запуске.</span>
-        <button style="width:auto; padding:5px 10px; font-size:12px;" onclick="resetCrop()">Сбросить область</button>
+        <span class="sub" id="cropInfo">Тяни углы/края рамки пальцем или мышкой для размера, центр — для сдвига.</span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span class="mini-badge" id="m1Status">1м: не загружен</span>
+          <button style="width:auto; padding:5px 10px; font-size:12px;" onclick="clearM1()">Убрать 1м</button>
+          <button style="width:auto; padding:5px 10px; font-size:12px;" onclick="resetCrop()">Сбросить область</button>
+        </div>
       </div>
 
       <div class="canvas-box" id="dropZone">
         <div class="placeholder" id="placeholder">
-          Загрузи, перетащи или вставь (<b>Ctrl+V</b>) скриншот графика. Конец графика справа берётся за точку входа.
+          Загрузи, перетащи или вставь (<b>Ctrl+V</b>) скриншот 5м. При желании добавь 1м рядом. Конец графика справа берётся за точку входа.
         </div>
         <canvas id="canvas" style="display:none;"></canvas>
       </div>
@@ -165,7 +177,7 @@
         <span><i class="dot" style="background:#60a5fa;"></i>OB Bull</span>
         <span><i class="dot" style="background:#f87171;"></i>OB Bear</span>
         <span><i class="dot" style="background:#fbbf24;"></i>Imbalance (FVG)</span>
-        <span><i class="dot" style="background:#a855f7;"></i>Фракталы / волны</span>
+        <span><i class="dot" style="background:#a855f7;"></i>Фракталы / шпильки</span>
         <span><i class="dot" style="background:#22c55e;"></i>Прогноз траектории</span>
       </div>
 
@@ -204,7 +216,7 @@
       <div class="thoughts-grid">
         <div class="thought-card">
           <div class="thought-tag">[ЛОКАЛЬНЫЙ] Что он думает</div>
-          <div class="out" id="localOut">Запусти генератор, чтобы увидеть пиксельный разбор уровней, OB, FVG, фракталов и траектории от правого края.</div>
+          <div class="out" id="localOut">Запусти генератор, чтобы увидеть пиксельный разбор уровней, OB, FVG, шпилек и траектории от правого края.</div>
         </div>
         <div class="thought-card">
           <div class="thought-tag api">[ПО КЛЮЧУ / GEMINI] Что он думает</div>
@@ -262,6 +274,8 @@
 
     let img = null;
     let imgDataUrl = null;
+    let imgM1 = null;
+    let imgM1DataUrl = null;
     let analysis = null;
     let apiSignal = '-';
     let timerId = null;
@@ -269,34 +283,76 @@
 
     // Сохранённая область обрезки в долях (0..1)
     let savedCrop = JSON.parse(localStorage.getItem('smc_crop_rect') || 'null');
-    let isSelecting = false;
+    let dragMode = null; // 'new' | 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e'
     let selStart = null;
+    let cropBeforeDrag = null;
     let currentCrop = null;
 
     document.getElementById('apiKey').value = localStorage.getItem('smc_gemini_key') || '';
     renderLogs();
     updateCropInfo();
+    updateM1Status();
 
     function saveKey() {
       localStorage.setItem('smc_gemini_key', document.getElementById('apiKey').value.trim());
       document.getElementById('apiMeta').textContent = 'Ключ сохранён локально в браузере.';
     }
 
+    function updateM1Status() {
+      document.getElementById('m1Status').textContent = imgM1 ? '1м: подключён' : '1м: не загружен';
+    }
+
+    function clearM1() {
+      imgM1 = null;
+      imgM1DataUrl = null;
+      document.getElementById('fileInputM1').value = '';
+      updateM1Status();
+    }
+
     function updateCropInfo() {
       const el = document.getElementById('cropInfo');
       if (savedCrop) {
-        el.textContent = `Запомненная область: X ${Math.round(savedCrop.x * 100)}%, Y ${Math.round(savedCrop.y * 100)}%, W ${Math.round(savedCrop.w * 100)}%, H ${Math.round(savedCrop.h * 100)}% (будет обрезано при запуске).`;
+        el.textContent = `Область: X ${Math.round(savedCrop.x * 100)}%, Y ${Math.round(savedCrop.y * 100)}%, W ${Math.round(savedCrop.w * 100)}%, H ${Math.round(savedCrop.h * 100)}% (тяни углы/края для изменения).`;
       } else {
-        el.textContent = 'Обведи область графика прямо на скриншоте — она запомнится и обрежется при запуске.';
+        el.textContent = 'Тяни углы/края рамки пальцем или мышкой для размера, центр — для сдвига.';
       }
     }
 
     function resetCrop() {
       savedCrop = null;
       currentCrop = null;
+      dragMode = null;
       localStorage.removeItem('smc_crop_rect');
       updateCropInfo();
       if (img) drawPreview();
+    }
+
+    function getHandles(box) {
+      const x2 = box.x + box.w;
+      const y2 = box.y + box.h;
+      const mx = box.x + box.w / 2;
+      const my = box.y + box.h / 2;
+      return {
+        nw: { x: box.x, y: box.y },
+        ne: { x: x2, y: box.y },
+        sw: { x: box.x, y: y2 },
+        se: { x: x2, y: y2 },
+        n:  { x: mx, y: box.y },
+        s:  { x: mx, y: y2 },
+        w:  { x: box.x, y: my },
+        e:  { x: x2, y: my }
+      };
+    }
+
+    function hitTestCrop(p, box) {
+      if (!box) return 'new';
+      const r = 0.045;
+      const h = getHandles(box);
+      for (const key of Object.keys(h)) {
+        if (Math.abs(p.x - h[key].x) <= r && Math.abs(p.y - h[key].y) <= r) return key;
+      }
+      if (p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h) return 'move';
+      return 'new';
     }
 
     function drawPreview() {
@@ -321,48 +377,93 @@
         ctx.strokeStyle = '#22c55e';
         ctx.lineWidth = Math.max(2, canvas.width / 350);
         ctx.strokeRect(x, y, w, h);
+
+        const hs = Math.max(10, canvas.width / 65);
+        ctx.fillStyle = '#22c55e';
+        Object.values(getHandles(box)).forEach(pt => {
+          ctx.fillRect(pt.x * canvas.width - hs / 2, pt.y * canvas.height - hs / 2, hs, hs);
+        });
         ctx.restore();
       }
     }
 
     function getCanvasNormPos(e) {
       const r = canvas.getBoundingClientRect();
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const clientX = e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches && e.touches.length ? e.touches[0].clientY : e.clientY;
       return {
         x: Math.max(0, Math.min(1, (clientX - r.left) / r.width)),
         y: Math.max(0, Math.min(1, (clientY - r.top) / r.height))
       };
     }
 
+    function clampCropBox(b) {
+      const minSize = 0.08;
+      let x = Math.max(0, Math.min(1 - minSize, b.x));
+      let y = Math.max(0, Math.min(1 - minSize, b.y));
+      let w = Math.max(minSize, Math.min(1 - x, b.w));
+      let h = Math.max(minSize, Math.min(1 - y, b.h));
+      return { x, y, w, h };
+    }
+
     function onStartSelect(e) {
       if (!img) return;
-      isSelecting = true;
+      if (e.cancelable) e.preventDefault();
       selStart = getCanvasNormPos(e);
-      currentCrop = { x: selStart.x, y: selStart.y, w: 0, h: 0 };
+      const base = savedCrop;
+      dragMode = hitTestCrop(selStart, base);
+      cropBeforeDrag = base ? { ...base } : null;
+      if (dragMode === 'new') {
+        currentCrop = { x: selStart.x, y: selStart.y, w: 0, h: 0 };
+      } else {
+        currentCrop = { ...base };
+      }
       drawPreview();
     }
+
     function onMoveSelect(e) {
-      if (!isSelecting || !img) return;
+      if (!dragMode || !img) return;
       if (e.cancelable) e.preventDefault();
       const p = getCanvasNormPos(e);
-      currentCrop = {
-        x: Math.min(selStart.x, p.x),
-        y: Math.min(selStart.y, p.y),
-        w: Math.abs(p.x - selStart.x),
-        h: Math.abs(p.y - selStart.y)
-      };
+      const dx = p.x - selStart.x;
+      const dy = p.y - selStart.y;
+
+      if (dragMode === 'new') {
+        currentCrop = {
+          x: Math.min(selStart.x, p.x),
+          y: Math.min(selStart.y, p.y),
+          w: Math.abs(p.x - selStart.x),
+          h: Math.abs(p.y - selStart.y)
+        };
+      } else if (dragMode === 'move' && cropBeforeDrag) {
+        currentCrop = clampCropBox({
+          x: cropBeforeDrag.x + dx,
+          y: cropBeforeDrag.y + dy,
+          w: cropBeforeDrag.w,
+          h: cropBeforeDrag.h
+        });
+      } else if (cropBeforeDrag) {
+        let { x, y, w, h } = cropBeforeDrag;
+        let x2 = x + w, y2 = y + h;
+        if (dragMode.includes('w')) x = Math.min(x2 - 0.08, Math.max(0, x + dx));
+        if (dragMode.includes('e')) x2 = Math.max(x + 0.08, Math.min(1, x2 + dx));
+        if (dragMode.includes('n')) y = Math.min(y2 - 0.08, Math.max(0, y + dy));
+        if (dragMode.includes('s')) y2 = Math.max(y + 0.08, Math.min(1, y2 + dy));
+        currentCrop = clampCropBox({ x, y, w: x2 - x, h: y2 - y });
+      }
       drawPreview();
     }
+
     function onEndSelect() {
-      if (!isSelecting || !img) return;
-      isSelecting = false;
+      if (!dragMode || !img) return;
       if (currentCrop && currentCrop.w > 0.05 && currentCrop.h > 0.05) {
-        savedCrop = currentCrop;
+        savedCrop = clampCropBox(currentCrop);
         localStorage.setItem('smc_crop_rect', JSON.stringify(savedCrop));
         updateCropInfo();
       }
+      dragMode = null;
       currentCrop = null;
+      cropBeforeDrag = null;
       drawPreview();
     }
 
@@ -370,27 +471,41 @@
     window.addEventListener('mousemove', onMoveSelect);
     window.addEventListener('mouseup', onEndSelect);
     canvas.addEventListener('touchstart', onStartSelect, { passive: false });
-    canvas.addEventListener('touchmove', onMoveSelect, { passive: false });
+    window.addEventListener('touchmove', onMoveSelect, { passive: false });
     window.addEventListener('touchend', onEndSelect);
 
-    document.getElementById('fileInput').addEventListener('change', e => loadFile(e.target.files[0]));
+    document.getElementById('fileInput').addEventListener('change', e => loadFile(e.target.files[0], 'm5'));
+    document.getElementById('fileInputM1').addEventListener('change', e => loadFile(e.target.files[0], 'm1'));
     dropZone.addEventListener('dragover', e => e.preventDefault());
-    dropZone.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0], 'm5');
+    });
     window.addEventListener('paste', e => {
       const items = (e.clipboardData || e.originalEvent.clipboardData).items;
       for (const item of items) {
-        if (item.type.startsWith('image/')) { loadFile(item.getAsFile()); break; }
+        if (item.type.startsWith('image/')) {
+          const target = !img ? 'm5' : (!imgM1 ? 'm1' : 'm5');
+          loadFile(item.getAsFile(), target);
+          break;
+        }
       }
     });
 
-    function loadFile(file) {
+    function loadFile(file, slot = 'm5') {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = ev => {
-        imgDataUrl = ev.target.result;
         const i = new Image();
         i.onload = () => {
+          if (slot === 'm1') {
+            imgM1 = i;
+            imgM1DataUrl = ev.target.result;
+            updateM1Status();
+            return;
+          }
           img = i;
+          imgDataUrl = ev.target.result;
           canvas.style.display = 'block';
           placeholder.style.display = 'none';
           analysis = null;
@@ -398,10 +513,10 @@
           setBadge('localBadge', 'WAIT', 'ОЖИДАНИЕ');
           setBadge('apiBadge', 'WAIT', 'ОЖИДАНИЕ');
           drawPreview();
-          document.getElementById('metrics').textContent = 'Скриншот загружен. Выдели область (или сразу жми «Запустить генератор»).';
+          document.getElementById('metrics').textContent = 'Скриншот 5м загружен. Подстрой рамку или жми «Запустить генератор».';
           document.getElementById('apiMeta').textContent = 'Ожидает запуска генератора';
         };
-        i.src = imgDataUrl;
+        i.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     }
@@ -438,7 +553,7 @@
     }
 
     function computeLocalSMC(croppedCanvas) {
-      const w = Math.min(croppedCanvas.width, 640);
+      const w = Math.min(croppedCanvas.width, 760);
       const h = Math.round(croppedCanvas.height * (w / croppedCanvas.width));
       const off = document.createElement('canvas');
       off.width = w; off.height = h;
@@ -446,47 +561,65 @@
       octx.drawImage(croppedCanvas, 0, 0, w, h);
       const data = octx.getImageData(0, 0, w, h).data;
 
-      // Если пользователь сам обрезал область графика — используем её почти целиком
       const plotX0 = Math.round(w * (savedCrop ? 0.01 : 0.04));
       const plotX1 = Math.round(w * (savedCrop ? 0.99 : 0.84));
       const plotY0 = Math.round(h * (savedCrop ? 0.02 : 0.22));
       const plotY1 = Math.round(h * (savedCrop ? 0.98 : 0.56));
 
-      const cols = 48;
+      const cols = 64;
       const stepX = Math.max(1, Math.floor((plotX1 - plotX0) / cols));
       const series = [];
 
       for (let c = 0; c < cols; c++) {
         const x = plotX0 + c * stepX;
-        let sumY = 0, cnt = 0, minY = plotY1, maxY = plotY0, bull = 0, bear = 0;
-        for (let y = plotY0; y < plotY1; y += 2) {
+        const ys = [];
+        let bull = 0, bear = 0;
+
+        for (let y = plotY0; y < plotY1; y += 1) {
           const idx = (y * w + x) * 4;
           const r = data[idx], g = data[idx + 1], b = data[idx + 2];
           const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
-          if (maxC - minC > 45 && maxC > 75) {
-            sumY += y; cnt++;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-            if (g > r + 20) bull++;
-            if (r > g + 20) bear++;
+          const isCandleTone = (maxC - minC > 38 && maxC > 68) || (g > r + 18 && g > 75) || (r > g + 18 && r > 75);
+          if (isCandleTone) {
+            ys.push(y);
+            if (g > r + 18) bull++;
+            if (r > g + 18) bear++;
           }
         }
-        const yMid = cnt ? sumY / cnt : (series.length ? series[series.length - 1].y : (plotY0 + plotY1) / 2);
+
+        let yMid, wickHigh, wickLow;
+        if (ys.length) {
+          ys.sort((a, b) => a - b);
+          const trim = Math.floor(ys.length * 0.03);
+          const trimmed = ys.length > 12 ? ys.slice(trim, ys.length - trim) : ys;
+          const q25 = trimmed[Math.floor(trimmed.length * 0.25)];
+          const q50 = trimmed[Math.floor(trimmed.length * 0.5)];
+          const q75 = trimmed[Math.floor(trimmed.length * 0.75)];
+          yMid = q50;
+          wickHigh = trimmed[0];
+          wickLow = trimmed[trimmed.length - 1];
+          if (wickLow - q75 > (q75 - q25) * 4.5 + 14) wickLow = q75 + (q75 - q25) * 2.2;
+          if (q25 - wickHigh > (q75 - q25) * 4.5 + 14) wickHigh = q25 - (q75 - q25) * 2.2;
+        } else {
+          const prevY = series.length ? series[series.length - 1].y * h : (plotY0 + plotY1) / 2;
+          yMid = wickHigh = wickLow = prevY;
+        }
+
         series.push({
           x: x / w,
           y: yMid / h,
-          high: (cnt ? minY : yMid) / h,
-          low: (cnt ? maxY : yMid) / h,
+          high: wickHigh / h,
+          low: wickLow / h,
           bias: bull - bear
         });
       }
 
       const fractals = [];
       for (let i = 2; i < series.length - 2; i++) {
-        if (series[i].high <= series[i-1].high && series[i].high <= series[i+1].high) {
+        if (series[i].high <= series[i - 1].high && series[i].high <= series[i + 1].high) {
           fractals.push({ type: 'HIGH', x: series[i].x, y: series[i].high });
         }
-        if (series[i].low >= series[i-1].low && series[i].low >= series[i+1].low) {
+        if (series[i].low >= series[i - 1].low && series[i].low >= series[i + 1].low) {
           fractals.push({ type: 'LOW', x: series[i].x, y: series[i].low });
         }
       }
@@ -494,19 +627,19 @@
       const levels = [];
       const candidates = fractals.map(f => f.y).sort((a, b) => a - b);
       for (const y of candidates) {
-        if (!levels.some(l => Math.abs(l - y) < 0.035)) levels.push(y);
+        if (!levels.some(l => Math.abs(l - y) < 0.03)) levels.push(y);
       }
 
       const zones = [];
       for (let i = 1; i < series.length - 1; i++) {
         const jump = series[i - 1].y - series[i + 1].y;
-        if (Math.abs(jump) > 0.06) {
+        if (Math.abs(jump) > 0.055) {
           const isBull = jump > 0;
           zones.push({
             kind: isBull ? 'OB_BULL' : 'OB_BEAR',
             x: series[Math.max(0, i - 1)].x,
-            y1: Math.min(series[i - 1].y, series[i].y) - 0.02,
-            y2: Math.max(series[i - 1].y, series[i].y) + 0.02
+            y1: Math.min(series[i - 1].high, series[i].high),
+            y2: Math.max(series[i - 1].low, series[i].low)
           });
           zones.push({
             kind: 'FVG',
@@ -550,7 +683,7 @@
         plotX0: plotX0 / w, plotX1: plotX1 / w,
         entry: { x: last.x, y: last.y },
         levels: levels.slice(0, 6),
-        fractals: fractals.slice(-10),
+        fractals: fractals.slice(-12),
         zones: zones.slice(-8),
         fvgCount, obBullCount, obBearCount,
         slope, distToLevel,
@@ -614,28 +747,69 @@
 
     async function runGenerator() {
       if (!img || !imgDataUrl) {
-        document.getElementById('localOut').textContent = 'Сначала загрузи или вставь (Ctrl+V) скриншот графика.';
+        document.getElementById('localOut').textContent = 'Сначала загрузи или вставь (Ctrl+V) скриншот 5м.';
         return;
       }
 
-      // Обрезаем скриншот по запомненной области перед анализом
       const croppedCanvas = getCroppedImageCanvas(img);
       const croppedDataUrl = croppedCanvas.toDataURL('image/png');
+      const croppedM1Canvas = imgM1 ? getCroppedImageCanvas(imgM1) : null;
+      const croppedM1DataUrl = croppedM1Canvas ? croppedM1Canvas.toDataURL('image/png') : null;
 
-      analysis = computeLocalSMC(croppedCanvas);
+      const base5m = computeLocalSMC(croppedCanvas);
+      const m1Analysis = croppedM1Canvas ? computeLocalSMC(croppedM1Canvas) : null;
+      analysis = { ...base5m };
+
+      if (m1Analysis) {
+        const score5m = base5m.signal === 'UP' ? base5m.confidence : base5m.signal === 'DOWN' ? -base5m.confidence : 0;
+        const score1m = m1Analysis.signal === 'UP' ? m1Analysis.confidence : m1Analysis.signal === 'DOWN' ? -m1Analysis.confidence : 0;
+        const combinedScore = score5m * 0.55 + score1m * 0.45;
+
+        if (base5m.signal === m1Analysis.signal && base5m.signal !== 'WAIT') {
+          analysis.signal = base5m.signal;
+          analysis.confidence = Math.min(95, Math.round((base5m.confidence + m1Analysis.confidence) / 2 + 8));
+        } else if (base5m.signal !== 'WAIT' && m1Analysis.signal !== 'WAIT' && base5m.signal !== m1Analysis.signal) {
+          analysis.signal = 'WAIT';
+          analysis.confidence = Math.max(45, Math.round(Math.abs(combinedScore) + 40));
+        } else {
+          analysis.signal = combinedScore >= 18 ? 'UP' : combinedScore <= -18 ? 'DOWN' : 'WAIT';
+          analysis.confidence = Math.min(88, Math.max(48, Math.round(45 + Math.abs(combinedScore) * 0.55)));
+        }
+
+        const last = base5m.entry;
+        const steps = 12;
+        const expSec = Number(document.getElementById('exp').value);
+        const amp = Math.min(0.18, Math.max(0.05, (expSec / 3600) * 0.2 + Math.abs(base5m.slope) * 0.5));
+        const dirSign = analysis.signal === 'UP' ? -1 : analysis.signal === 'DOWN' ? 1 : (base5m.slope >= 0 ? 0.35 : -0.35);
+        analysis.path = [];
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const wave = Math.sin(t * Math.PI * 2.5) * (amp * 0.35) * (1 - t * 0.5);
+          const y = Math.min(0.98, Math.max(0.02, last.y + dirSign * amp * t + wave));
+          analysis.path.push({ x: last.x + t * (0.98 - last.x), y });
+        }
+      }
+
       drawOverlay(croppedCanvas, analysis);
 
       const localLabel = analysis.signal === 'UP' ? 'ВВЕРХ' : analysis.signal === 'DOWN' ? 'ВНИЗ' : 'ЖДАТЬ';
       setBadge('localBadge', analysis.signal, localLabel);
       document.getElementById('metrics').textContent =
-        `Уровней: ${analysis.levels.length} | OB Bull: ${analysis.obBullCount} | OB Bear: ${analysis.obBearCount} | FVG: ${analysis.fvgCount} | Оценка: ${analysis.confidence}%`;
+        `Уровней: ${analysis.levels.length} | OB Bull: ${analysis.obBullCount} | OB Bear: ${analysis.obBearCount} | FVG: ${analysis.fvgCount} | Оценка: ${analysis.confidence}%` +
+        (m1Analysis ? ` | 5м: ${base5m.signal} + 1м: ${m1Analysis.signal}` : '');
 
       document.getElementById('localOut').textContent =
         `[ЛОКАЛЬНЫЙ] Вердикт: ${localLabel} (${analysis.confidence}%)\n` +
-        `• Расчёт выполнен по обрезанной области графика.\n` +
-        `• Наклон у правого края: ${analysis.slope >= 0 ? 'вверх' : 'вниз'} (${analysis.slope.toFixed(3)})\n` +
-        `• Ближайший уровень: ${analysis.distToLevel >= 0 ? 'ниже точки входа (поддержка)' : 'выше точки входа (сопротивление)'}\n` +
-        `• Зоны: OB Bull ${analysis.obBullCount}, OB Bear ${analysis.obBearCount}, FVG ${analysis.fvgCount}, фракталов ${analysis.fractals.length}`;
+        (m1Analysis
+          ? `• Комбинированный расчёт (5м + 1м): 5м=${base5m.signal} (${base5m.confidence}%), 1м=${m1Analysis.signal} (${m1Analysis.confidence}%).\n` +
+            (analysis.signal === 'WAIT' && base5m.signal !== m1Analysis.signal
+              ? `• Графики конфликтуют — локальный сигнал переведён в ЖДАТЬ.\n`
+              : `• Оба графика учтены в итоговом направлении и линии прогноза.\n`)
+          : `• Расчёт выполнен по одному графику (${document.getElementById('tf').value}).\n`) +
+        `• Шпильки и тени учтены с отсечением крайних выбросов.\n` +
+        `• Наклон у правого края: ${base5m.slope >= 0 ? 'вверх' : 'вниз'} (${base5m.slope.toFixed(3)})\n` +
+        `• Ближайший уровень: ${base5m.distToLevel >= 0 ? 'ниже точки входа (поддержка)' : 'выше точки входа (сопротивление)'}\n` +
+        `• Зоны: OB Bull ${base5m.obBullCount}, OB Bear ${base5m.obBearCount}, FVG ${base5m.fvgCount}, фракталов ${base5m.fractals.length}`;
 
       startTimer();
 
@@ -652,23 +826,29 @@
       apiSignal = 'WAIT';
       setBadge('apiBadge', 'WAIT', 'ЗАПРОС...');
       document.getElementById('apiMeta').textContent = 'Запрашиваю ответ от Gemini...';
-      out.textContent = '[ПО КЛЮЧУ / GEMINI] Анализирую обрезанный график...';
+      out.textContent = '[ПО КЛЮЧУ / GEMINI] Анализирую график...';
 
-      const base64 = croppedDataUrl.split(',')[1];
-      const mime = 'image/png';
       const tf = document.getElementById('tf').value;
       const expText = document.getElementById('exp').selectedOptions[0].text;
       const model = document.getElementById('model').value;
 
-      const prompt = `Дай краткий технический разбор по скриншоту (ТФ ${tf}, экспирация ${expText}). Правый край графика — точка входа. Одновременно оцени уровни, OB, FVG, структуру, фракталы и волны Эллиота. В первой строке напиши строго одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ, затем причину и условие отмены.`;
+      const prompt = croppedM1DataUrl
+        ? `Дай краткий технический разбор по двум скриншотам: первый — основной ${tf}, второй — уточняющий M1 (экспирация ${expText}). Правый край графика — точка входа. Учитывай шпильки, уровни, OB, FVG, структуру и волны Эллиота. В первой строке напиши строго одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ, затем причину и условие отмены.`
+        : `Дай краткий технический разбор по скриншоту (ТФ ${tf}, экспирация ${expText}). Правый край графика — точка входа. Одновременно оцени уровни, OB, FVG, структуру, фракталы и волны Эллиота. В первой строке напиши строго одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ, затем причину и условие отмены.`;
+
+      const parts = [
+        { text: prompt },
+        { inline_data: { mime_type: 'image/png', data: croppedDataUrl.split(',')[1] } }
+      ];
+      if (croppedM1DataUrl) {
+        parts.push({ inline_data: { mime_type: 'image/png', data: croppedM1DataUrl.split(',')[1] } });
+      }
 
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }]
-          })
+          body: JSON.stringify({ contents: [{ parts }] })
         });
         const data = await res.json();
         if (data.error) {
@@ -754,18 +934,9 @@
       radioZoomRange.value = radioScale.toFixed(2);
       radioZoomLabel.textContent = `${Math.round(radioScale * 100)}%`;
     }
-    function setRadioZoom(val) {
-      radioScale = val;
-      applyRadioTransform();
-    }
-    function adjustRadioZoom(delta) {
-      radioScale = Math.round((radioScale + delta) * 100) / 100;
-      applyRadioTransform();
-    }
-    function resetRadioView() {
-      radioScale = 1; radioX = 0; radioY = 0;
-      applyRadioTransform();
-    }
+    function setRadioZoom(val) { radioScale = val; applyRadioTransform(); }
+    function adjustRadioZoom(delta) { radioScale = Math.round((radioScale + delta) * 100) / 100; applyRadioTransform(); }
+    function resetRadioView() { radioScale = 1; radioX = 0; radioY = 0; applyRadioTransform(); }
     function setRadioPanMode(enabled) {
       radioViewport.classList.toggle('pan-mode', enabled);
       document.getElementById('radioModeClick').classList.toggle('active', !enabled);
