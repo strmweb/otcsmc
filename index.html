@@ -197,6 +197,7 @@
             <span id="apiBadge" class="signal btn-wait">ОЖИДАНИЕ</span>
           </div>
           <div id="apiMeta" class="sub">Ключ не проверялся</div>
+          <div class="out" id="aiOut">Если задан ключ Gemini, здесь появится разбор структуры, волн, причины сигнала и условия отмены.</div>
         </div>
       </div>
 
@@ -212,15 +213,11 @@
         <button style="width:auto; padding:9px 14px;" onclick="saveKey()">Сохранить ключ</button>
       </div>
 
-      <!-- Подписанный разбор мыслей обоих расчётов -->
-      <div class="thoughts-grid">
+      <!-- Подписанный разбор мыслей локального расчёта -->
+      <div class="thoughts-grid" style="grid-template-columns: 1fr;">
         <div class="thought-card">
           <div class="thought-tag">[ЛОКАЛЬНЫЙ] Что он думает</div>
           <div class="out" id="localOut">Запусти генератор, чтобы увидеть пиксельный разбор уровней, OB, FVG, шпилек и траектории от правого края.</div>
-        </div>
-        <div class="thought-card">
-          <div class="thought-tag api">[ПО КЛЮЧУ / GEMINI] Что он думает</div>
-          <div class="out" id="aiOut">Если задан ключ Gemini, здесь появится разбор структуры, волн, причины сигнала и условия отмены.</div>
         </div>
       </div>
     </div>
@@ -832,9 +829,14 @@
       const expText = document.getElementById('exp').selectedOptions[0].text;
       const model = document.getElementById('model').value;
 
-      const prompt = croppedM1DataUrl
-        ? `Дай краткий технический разбор по двум скриншотам: первый — основной ${tf}, второй — уточняющий M1 (экспирация ${expText}). Правый край графика — точка входа. Учитывай шпильки, уровни, OB, FVG, структуру и волны Эллиота. В первой строке напиши строго одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ, затем причину и условие отмены.`
-        : `Дай краткий технический разбор по скриншоту (ТФ ${tf}, экспирация ${expText}). Правый край графика — точка входа. Одновременно оцени уровни, OB, FVG, структуру, фракталы и волны Эллиота. В первой строке напиши строго одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ, затем причину и условие отмены.`;
+      const prompt = [
+        `Ты независимый технический аналитик. Игнорируй любые внешние подсказки и не подстраивайся под тренд ради галочки.`,
+        `Проанализируй ТОЛЬКО приложенный скриншот${croppedM1DataUrl ? ` (${tf} + уточняющий M1)` : ` (${tf})`}, выбранная экспирация ${expText}. Правый край — текущая цена.`,
+        `Сначала назови 2 риска против входа (ближайшие хай/лоу, шпильки, перекупленность/перепроданность, ложный пробой), и только потом реши, есть ли перевес.`,
+        `Первая строка — СТРОГО одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ (если риски перевешивают — пиши ЖДАТЬ).`,
+        `Вторая строка — оптимальная экспирация (в пределах от 3 до 10 мин) в формате: ОПТ. ЭКСПИРАЦИЯ: X мин (кратко почему, например: чтобы успеть до разворота или дождаться отработки).`,
+        `Ниже кратко: 1) структура и шпильки, 2) главный риск/уровень, 3) условие отмены.`
+      ].join('\n');
 
       const parts = [
         { text: prompt },
@@ -848,7 +850,10 @@
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts }] })
+          body: JSON.stringify({
+            generationConfig: { temperature: 0.2 },
+            contents: [{ parts }]
+          })
         });
         const data = await res.json();
         if (data.error) {
