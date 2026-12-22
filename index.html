@@ -173,31 +173,18 @@
       </div>
 
       <div class="legend">
-        <span><i class="dot" style="background:#38bdf8;"></i>Уровни</span>
-        <span><i class="dot" style="background:#60a5fa;"></i>OB Bull</span>
-        <span><i class="dot" style="background:#f87171;"></i>OB Bear</span>
-        <span><i class="dot" style="background:#fbbf24;"></i>Imbalance (FVG)</span>
-        <span><i class="dot" style="background:#a855f7;"></i>Фракталы / шпильки</span>
-        <span><i class="dot" style="background:#22c55e;"></i>Прогноз траектории</span>
+        <span>Режим: график читает только Gemini; по его котировкам рисуются горизонтальные линии (красная — вниз, зелёная — вверх, синяя — цель).</span>
       </div>
 
-      <!-- Два результата сразу рядом -->
-      <div class="compare-grid">
-        <div class="compare-box">
-          <div class="compare-head">
-            <span class="compare-title">Локальный расчёт</span>
-            <span id="localBadge" class="signal btn-wait">ОЖИДАНИЕ</span>
-          </div>
-          <div id="metrics" class="sub">Ожидает запуска генератора</div>
-        </div>
-
+      <!-- Основной результат: самостоятельный разбор Gemini -->
+      <div class="compare-grid" style="grid-template-columns: 1fr;">
         <div class="compare-box">
           <div class="compare-head">
             <span class="compare-title">Результат по ключу (Gemini)</span>
             <span id="apiBadge" class="signal btn-wait">ОЖИДАНИЕ</span>
           </div>
           <div id="apiMeta" class="sub">Ключ не проверялся</div>
-          <div class="out" id="aiOut">Если задан ключ Gemini, здесь появится разбор структуры, волн, причины сигнала и условия отмены.</div>
+          <div class="out" id="aiOut">Загрузи скриншот, укажи ключ Gemini и нажми «Запустить генератор» — модель сама прочитает график.</div>
         </div>
       </div>
 
@@ -213,13 +200,7 @@
         <button style="width:auto; padding:9px 14px;" onclick="saveKey()">Сохранить ключ</button>
       </div>
 
-      <!-- Подписанный разбор мыслей локального расчёта -->
-      <div class="thoughts-grid" style="grid-template-columns: 1fr;">
-        <div class="thought-card">
-          <div class="thought-tag">[ЛОКАЛЬНЫЙ] Что он думает</div>
-          <div class="out" id="localOut">Запусти генератор, чтобы увидеть пиксельный разбор уровней, OB, FVG, шпилек и траектории от правого края.</div>
-        </div>
-      </div>
+
     </div>
 
     <div class="card">
@@ -229,7 +210,7 @@
       </div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Время</th><th>ТФ</th><th>Эксп.</th><th>Локальный</th><th>По ключу</th><th>Оценка</th><th>Итог</th></tr></thead>
+          <thead><tr><th>Время</th><th>ТФ</th><th>Эксп.</th><th>Сигнал Gemini</th><th>Уверенность</th><th>Итог</th></tr></thead>
           <tbody id="logBody"></tbody>
         </table>
       </div>
@@ -275,6 +256,8 @@
     let imgM1DataUrl = null;
     let analysis = null;
     let apiSignal = '-';
+    let lastGeminiText = '';
+    let lastCroppedCanvas = null;
     let timerId = null;
     let remaining = 0;
 
@@ -505,13 +488,11 @@
           imgDataUrl = ev.target.result;
           canvas.style.display = 'block';
           placeholder.style.display = 'none';
-          analysis = null;
           apiSignal = '-';
-          setBadge('localBadge', 'WAIT', 'ОЖИДАНИЕ');
+          apiConfidence = '-';
           setBadge('apiBadge', 'WAIT', 'ОЖИДАНИЕ');
           drawPreview();
-          document.getElementById('metrics').textContent = 'Скриншот 5м загружен. Подстрой рамку или жми «Запустить генератор».';
-          document.getElementById('apiMeta').textContent = 'Ожидает запуска генератора';
+          document.getElementById('apiMeta').textContent = 'Скриншот загружен. Нажми «Запустить генератор».';
         };
         i.src = ev.target.result;
       };
@@ -540,12 +521,19 @@
     }
 
     function parseApiSignal(text) {
-      const upper = (text || '').toUpperCase();
-      if (/\bВВЕРХ\b/.test(upper) && !/\bВНИЗ\b/.test(upper)) return 'UP';
-      if (/\bВНИЗ\b/.test(upper) && !/\bВВЕРХ\b/.test(upper)) return 'DOWN';
-      const firstLine = (text || '').split('\n')[0].toUpperCase();
-      if (firstLine.includes('ВВЕРХ')) return 'UP';
-      if (firstLine.includes('ВНИЗ')) return 'DOWN';
+      const lines = (text || '')
+        .split(/\r?\n/)
+        .map(l => l.replace(/[*_#`>]/g, '').trim().toUpperCase())
+        .filter(Boolean);
+      for (let i = 0; i < Math.min(lines.length, 6); i++) {
+        const line = lines[i];
+        if (/^(?:ВЕРДИКТ|СИГНАЛ|ОТВЕТ)?[:\s-]*(ВВЕРХ|UP)\b/.test(line) && !/\b(ВНИЗ|DOWN)\b/.test(line)) return 'UP';
+        if (/^(?:ВЕРДИКТ|СИГНАЛ|ОТВЕТ)?[:\s-]*(ВНИЗ|DOWN)\b/.test(line) && !/\b(ВВЕРХ|UP)\b/.test(line)) return 'DOWN';
+        if (/^(?:ВЕРДИКТ|СИГНАЛ|ОТВЕТ)?[:\s-]*(ЖДАТЬ|WAIT)\b/.test(line)) return 'WAIT';
+      }
+      const head = lines.slice(0, 4).join(' ');
+      if (/\bВВЕРХ\b/.test(head) && !/\bВНИЗ\b/.test(head)) return 'UP';
+      if (/\bВНИЗ\b/.test(head) && !/\bВВЕРХ\b/.test(head)) return 'DOWN';
       return 'WAIT';
     }
 
@@ -742,83 +730,36 @@
       ctx.restore();
     }
 
+    let apiConfidence = '-';
+
     async function runGenerator() {
+      const out = document.getElementById('aiOut');
       if (!img || !imgDataUrl) {
-        document.getElementById('localOut').textContent = 'Сначала загрузи или вставь (Ctrl+V) скриншот 5м.';
+        out.textContent = 'Сначала загрузи или вставь (Ctrl+V) скриншот 5м.';
+        return;
+      }
+
+      const key = document.getElementById('apiKey').value.trim();
+      if (!key) {
+        apiSignal = '-';
+        apiConfidence = '-';
+        setBadge('apiBadge', 'WAIT', 'БЕЗ КЛЮЧА');
+        document.getElementById('apiMeta').textContent = 'Ключ Gemini не задан';
+        out.textContent = 'Укажи Gemini API Key — локальный расчёт отключён, график анализирует только Gemini.';
         return;
       }
 
       const croppedCanvas = getCroppedImageCanvas(img);
+      canvas.width = croppedCanvas.width;
+      canvas.height = croppedCanvas.height;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(croppedCanvas, 0, 0);
+
       const croppedDataUrl = croppedCanvas.toDataURL('image/png');
       const croppedM1Canvas = imgM1 ? getCroppedImageCanvas(imgM1) : null;
       const croppedM1DataUrl = croppedM1Canvas ? croppedM1Canvas.toDataURL('image/png') : null;
 
-      const base5m = computeLocalSMC(croppedCanvas);
-      const m1Analysis = croppedM1Canvas ? computeLocalSMC(croppedM1Canvas) : null;
-      analysis = { ...base5m };
-
-      if (m1Analysis) {
-        const score5m = base5m.signal === 'UP' ? base5m.confidence : base5m.signal === 'DOWN' ? -base5m.confidence : 0;
-        const score1m = m1Analysis.signal === 'UP' ? m1Analysis.confidence : m1Analysis.signal === 'DOWN' ? -m1Analysis.confidence : 0;
-        const combinedScore = score5m * 0.55 + score1m * 0.45;
-
-        if (base5m.signal === m1Analysis.signal && base5m.signal !== 'WAIT') {
-          analysis.signal = base5m.signal;
-          analysis.confidence = Math.min(95, Math.round((base5m.confidence + m1Analysis.confidence) / 2 + 8));
-        } else if (base5m.signal !== 'WAIT' && m1Analysis.signal !== 'WAIT' && base5m.signal !== m1Analysis.signal) {
-          analysis.signal = 'WAIT';
-          analysis.confidence = Math.max(45, Math.round(Math.abs(combinedScore) + 40));
-        } else {
-          analysis.signal = combinedScore >= 18 ? 'UP' : combinedScore <= -18 ? 'DOWN' : 'WAIT';
-          analysis.confidence = Math.min(88, Math.max(48, Math.round(45 + Math.abs(combinedScore) * 0.55)));
-        }
-
-        const last = base5m.entry;
-        const steps = 12;
-        const expSec = Number(document.getElementById('exp').value);
-        const amp = Math.min(0.18, Math.max(0.05, (expSec / 3600) * 0.2 + Math.abs(base5m.slope) * 0.5));
-        const dirSign = analysis.signal === 'UP' ? -1 : analysis.signal === 'DOWN' ? 1 : (base5m.slope >= 0 ? 0.35 : -0.35);
-        analysis.path = [];
-        for (let s = 0; s <= steps; s++) {
-          const t = s / steps;
-          const wave = Math.sin(t * Math.PI * 2.5) * (amp * 0.35) * (1 - t * 0.5);
-          const y = Math.min(0.98, Math.max(0.02, last.y + dirSign * amp * t + wave));
-          analysis.path.push({ x: last.x + t * (0.98 - last.x), y });
-        }
-      }
-
-      drawOverlay(croppedCanvas, analysis);
-
-      const localLabel = analysis.signal === 'UP' ? 'ВВЕРХ' : analysis.signal === 'DOWN' ? 'ВНИЗ' : 'ЖДАТЬ';
-      setBadge('localBadge', analysis.signal, localLabel);
-      document.getElementById('metrics').textContent =
-        `Уровней: ${analysis.levels.length} | OB Bull: ${analysis.obBullCount} | OB Bear: ${analysis.obBearCount} | FVG: ${analysis.fvgCount} | Оценка: ${analysis.confidence}%` +
-        (m1Analysis ? ` | 5м: ${base5m.signal} + 1м: ${m1Analysis.signal}` : '');
-
-      document.getElementById('localOut').textContent =
-        `[ЛОКАЛЬНЫЙ] Вердикт: ${localLabel} (${analysis.confidence}%)\n` +
-        (m1Analysis
-          ? `• Комбинированный расчёт (5м + 1м): 5м=${base5m.signal} (${base5m.confidence}%), 1м=${m1Analysis.signal} (${m1Analysis.confidence}%).\n` +
-            (analysis.signal === 'WAIT' && base5m.signal !== m1Analysis.signal
-              ? `• Графики конфликтуют — локальный сигнал переведён в ЖДАТЬ.\n`
-              : `• Оба графика учтены в итоговом направлении и линии прогноза.\n`)
-          : `• Расчёт выполнен по одному графику (${document.getElementById('tf').value}).\n`) +
-        `• Шпильки и тени учтены с отсечением крайних выбросов.\n` +
-        `• Наклон у правого края: ${base5m.slope >= 0 ? 'вверх' : 'вниз'} (${base5m.slope.toFixed(3)})\n` +
-        `• Ближайший уровень: ${base5m.distToLevel >= 0 ? 'ниже точки входа (поддержка)' : 'выше точки входа (сопротивление)'}\n` +
-        `• Зоны: OB Bull ${base5m.obBullCount}, OB Bear ${base5m.obBearCount}, FVG ${base5m.fvgCount}, фракталов ${base5m.fractals.length}`;
-
       startTimer();
-
-      const key = document.getElementById('apiKey').value.trim();
-      const out = document.getElementById('aiOut');
-      if (!key) {
-        apiSignal = '-';
-        setBadge('apiBadge', 'WAIT', 'БЕЗ КЛЮЧА');
-        document.getElementById('apiMeta').textContent = 'Ключ Gemini не задан';
-        out.textContent = '[ПО КЛЮЧУ / GEMINI] Ключ не указан — AI-разбор пропущен.';
-        return;
-      }
 
       apiSignal = 'WAIT';
       setBadge('apiBadge', 'WAIT', 'ЗАПРОС...');
@@ -830,13 +771,17 @@
       const model = document.getElementById('model').value;
 
       const prompt = [
-        `Ты профессиональный трейдер с многолетним опытом. Ты уверен в себе, не боишься принимать решения и действуешь хладнокровно.`,
-        `Ты отлично знаешь все рыночные манипуляции, ложные пробои, снятие ликвидности, все движения и паттерны свечей, а также концепцию Smart Money (OB, FVG, BOS, CHoCH, зоны спроса и предложения).`,
-        `Игнорируй любые внешние подсказки и работай ТОЛЬКО по приложенному скриншоту${croppedM1DataUrl ? ` (${tf} + уточняющий M1)` : ` (${tf})`}, выбранная экспирация ${expText}. Правый край — текущая цена.`,
-        `Действуй как профи: оцени реальную структуру, манипуляции крупного игрока, свечи и шпильки. Выбирай ЖДАТЬ ТОЛЬКО при явной пиле/боковике без направления, во всех остальных случаях смело давай рабочий вектор.`,
-        `Первая строка — СТРОГО одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ.`,
-        `Вторая строка — оптимальная экспирация (в пределах от 3 до 10 мин) в формате: ОПТ. ЭКСПИРАЦИЯ: X мин (кратко почему).`,
-        `Ниже кратко: 1) логика Smart Money и манипуляций, 2) главный уровень/риск, 3) условие отмены.`
+        `Посмотри на скриншот графика${croppedM1DataUrl ? ` (${tf} + уточняющий M1)` : ` (${tf})`}, выбранная экспирация ${expText}. Правый край — текущая цена.`,
+        `Проанализируй график самостоятельно по своему усмотрению: свечи, тени, тренд, уровни, ликвидность, котировки на шкале справа и контекст.`,
+        `Первая строка — одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ.`,
+        `Вторая строка — УВЕРЕННОСТЬ: низкая / средняя / высокая.`,
+        `Третья строка — ОПТ. ЭКСПИРАЦИЯ: X мин (3–10 мин).`,
+        `Четвёртая строка — КОТИРОВКИ И ПЛАН: если ответ ЖДАТЬ, обязательно укажи конкретную цену/уровень на шкале справа, до которой ждать (вверх и/или вниз), и чётко напиши что делать потом (например: "если закрепится выше X — ВВЕРХ; если пробьёт ниже Y — ВНИЗ"). Если ответ ВВЕРХ или ВНИЗ — укажи целевой уровень и цену отмены.`,
+        `Ниже добавь строки уровней для отрисовки (по одной на уровень, строго в этом формате, Y — вертикальная позиция на картинке в % от верха 0 до низа 100):`,
+        `УРОВЕНЬ: DOWN | <число со шкалы> | <Y% 0..100> | <короткая подпись>`,
+        `УРОВЕНЬ: UP | <число со шкалы> | <Y% 0..100> | <короткая подпись>`,
+        `УРОВЕНЬ: TARGET | <число со шкалы> | <Y% 0..100> | <короткая подпись>`,
+        `Далее своими словами напиши короткий разбор.`
       ].join('\n');
 
       const parts = [
@@ -847,16 +792,27 @@
         parts.push({ inline_data: { mime_type: 'image/png', data: croppedM1DataUrl.split(',')[1] } });
       }
 
-      try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      async function callGemini(includeThinking) {
+        const generationConfig = { temperature: 0.2 };
+        if (includeThinking) {
+          generationConfig.thinkingConfig = { thinkingLevel: 'medium' };
+        }
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            generationConfig: { temperature: 0.35 },
+            generationConfig,
             contents: [{ parts }]
           })
         });
-        const data = await res.json();
+        return r.json();
+      }
+
+      try {
+        let data = await callGemini(true);
+        if (data.error && /thinking/i.test(data.error.message || '')) {
+          data = await callGemini(false);
+        }
         if (data.error) {
           apiSignal = 'ERR';
           setBadge('apiBadge', 'WAIT', 'ОШИБКА');
@@ -864,13 +820,221 @@
           out.textContent = `[ПО КЛЮЧУ / GEMINI] Ошибка API: ${data.error.message || JSON.stringify(data.error)}`;
           return;
         }
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Пустой ответ.';
+        const respParts = data.candidates?.[0]?.content?.parts || [];
+        const text = respParts.filter(p => p.text && !p.thought).map(p => p.text).join('\n')
+          || respParts.map(p => p.text).filter(Boolean).join('\n')
+          || 'Пустой ответ.';
         apiSignal = parseApiSignal(text);
+        const confMatch = text.match(/УВЕРЕННОСТЬ[:\s-]*(низкая|средняя|высокая|low|medium|high)/i);
+        apiConfidence = confMatch ? confMatch[1].toLowerCase() : '-';
+        const planMatch = text.match(/КОТИРОВКИ И ПЛАН[:\s-]*(.+)/i);
+        const planNote = planMatch ? ` · ${planMatch[1].trim()}` : '';
+
+
+    function parseLevelLines(text) {
+      const levels = [];
+      const seen = new Set();
+      const lines = (text || '').split(/\r?\n/);
+      for (const raw of lines) {
+        const m = raw.match(/УРОВЕНЬ\s*[:\-]\s*(DOWN|UP|TARGET|WAIT|CANCEL)\s*\|\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:\|\s*([0-9]+(?:[.,][0-9]+)?)\s*)?(?:\|\s*(.*))?/i);
+        if (!m) continue;
+        const kind = m[1].toUpperCase();
+        const price = Number(m[2].replace(',', '.'));
+        if (!Number.isFinite(price)) continue;
+        const yPctRaw = m[3] ? Number(m[3].replace(',', '.')) : NaN;
+        const yPct = (Number.isFinite(yPctRaw) && yPctRaw >= 0 && yPctRaw <= 100) ? yPctRaw : null;
+        const label = (m[4] || '').trim();
+        const key = `${kind}:${price}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        levels.push({ kind, price, yPct, label });
+      }
+      if (levels.length) return levels;
+
+      // Fallback: extract decimal quotes from text if model omitted УРОВЕНЬ: lines
+      const nums = [...(text || '').matchAll(/\b0\.[0-9]{3,6}\b|[1-9][0-9]*\.[0-9]{2,5}/g)]
+        .map(x => Number(x[0]))
+        .filter(n => Number.isFinite(n));
+      const uniqueNums = [...new Set(nums)].sort((a, b) => b - a).slice(0, 3);
+      uniqueNums.forEach((price, idx) => {
+        const kind = idx === 0 ? 'UP' : idx === uniqueNums.length - 1 ? 'DOWN' : 'TARGET';
+        levels.push({ kind, price, label: 'из текста' });
+      });
+      return levels;
+    }
+
+    function detectPriceAxisRange(croppedCanvas) {
+      const w = croppedCanvas.width;
+      const h = croppedCanvas.height;
+      const off = document.createElement('canvas');
+      const sw = Math.min(w, 720);
+      const sh = Math.round(h * (sw / w));
+      off.width = sw;
+      off.height = sh;
+      const octx = off.getContext('2d');
+      octx.drawImage(croppedCanvas, 0, 0, sw, sh);
+      const data = octx.getImageData(0, 0, sw, sh).data;
+
+      // 1. Detect candle plot vertical span
+      const xStart = Math.round(sw * 0.04);
+      const xEnd = Math.round(sw * 0.84);
+      const rowScores = [];
+      for (let y = 0; y < sh; y += 1) {
+        let score = 0;
+        for (let x = xStart; x < xEnd; x += 4) {
+          const idx = (y * sw + x) * 4;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          const spread = Math.max(r, g, b) - Math.min(r, g, b);
+          if (spread > 28 && Math.max(r, g, b) > 72) score++;
+        }
+        if (score >= 3) rowScores.push(y);
+      }
+
+      const yTop = rowScores.length >= 6
+        ? Math.max(4, (rowScores[Math.floor(rowScores.length * 0.04)] / sh) * h - h * 0.02)
+        : h * 0.08;
+      const yBot = rowScores.length >= 6
+        ? Math.min(h - 4, (rowScores[Math.floor(rowScores.length * 0.96)] / sh) * h + h * 0.02)
+        : h * 0.90;
+
+      // 2. Detect highlighted current price tag on right strip (brightest/most saturated pill)
+      let bestY = null;
+      let bestScore = 0;
+      const rx0 = Math.round(sw * 0.85);
+      const rx1 = sw;
+      for (let y = 0; y < sh; y += 2) {
+        let hits = 0;
+        for (let x = rx0; x < rx1; x += 3) {
+          const idx = (y * sw + x) * 4;
+          const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+          const lum = (r + g + b) / 3;
+          if (lum > 140) hits++;
+        }
+        if (hits > bestScore) {
+          bestScore = hits;
+          bestY = (y / sh) * h;
+        }
+      }
+
+      return { yTop, yBot, currentPriceY: bestScore >= 4 ? bestY : null };
+    }
+
+    function extractCurrentPrice(text) {
+      const m = (text || '').match(/(?:текущ[а-яё]*\s*цен[а-яё]*|сейчас\s*около|на\s*уровне|район)\s*[:\-]?\s*([0-9]+\.[0-9]{3,6})/i);
+      if (m) return Number(m[1]);
+      return null;
+    }
+
+    function drawGeminiQuoteLines(croppedCanvas, text) {
+      const levels = parseLevelLines(text);
+      canvas.width = croppedCanvas.width;
+      canvas.height = croppedCanvas.height;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(croppedCanvas, 0, 0);
+
+      if (!levels.length) return [];
+
+      const { yTop, yBot, currentPriceY } = detectPriceAxisRange(croppedCanvas);
+      const prices = levels.map(l => l.price);
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const span = Math.max(maxP - minP, maxP * 0.0012 || 1e-6);
+
+      const curPrice = extractCurrentPrice(text);
+      const anchorPrice = (curPrice !== null && curPrice >= minP - span && curPrice <= maxP + span)
+        ? curPrice
+        : (minP + maxP) / 2;
+      const anchorY = currentPriceY !== null ? currentPriceY : (yTop + yBot) / 2;
+
+      const maxDistPrice = Math.max(Math.abs(maxP - anchorPrice), Math.abs(minP - anchorPrice), span * 0.35);
+      const maxDistUp = Math.max(12, anchorY - yTop);
+      const maxDistDown = Math.max(12, yBot - anchorY);
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const drawn = [];
+      const placed = [];
+
+      const sorted = [...levels].sort((a, b) => b.price - a.price);
+      sorted.forEach(lv => {
+        let y;
+        let modeTag = 'авто';
+        if (lv.yPct !== null) {
+          y = (lv.yPct / 100) * h;
+          modeTag = 'Y%';
+        } else {
+          const diff = lv.price - anchorPrice;
+          if (diff >= 0) {
+            y = anchorY - (diff / maxDistPrice) * maxDistUp;
+          } else {
+            y = anchorY + (Math.abs(diff) / maxDistPrice) * maxDistDown;
+          }
+        }
+        y = Math.max(yTop, Math.min(yBot, y));
+
+        let color = '#fbbf24';
+        if (lv.kind === 'DOWN') color = '#ef4444';
+        else if (lv.kind === 'UP') color = '#22c55e';
+        else if (lv.kind === 'TARGET') color = '#38bdf8';
+
+        const lineStartX = Math.round(w * 0.02);
+        const lineEndX = Math.round(w * 0.78);
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(2, w / 300);
+        ctx.setLineDash(lv.kind === 'TARGET' ? [9, 6] : []);
+        ctx.beginPath();
+        ctx.moveTo(lineStartX, y);
+        ctx.lineTo(lineEndX, y);
+        ctx.stroke();
+
+        const tag = `${lv.price}${lv.label ? ` · ${lv.label}` : ''}`;
+        const fontSize = Math.max(12, Math.min(20, Math.round(w / 46)));
+        ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+        const tw = ctx.measureText(tag).width;
+        const padX = 8;
+        const boxW = tw + padX * 2;
+        const boxH = fontSize + 8;
+        const centerX = (lineStartX + lineEndX) / 2;
+        const bx = Math.max(lineStartX, Math.min(lineEndX - boxW, centerX - boxW / 2));
+        let by = y - boxH - 3;
+        if (by < yTop) by = Math.min(yBot - boxH, y + 3);
+
+        for (const prev of placed) {
+          if (Math.abs(by - prev.by) < boxH + 3 && Math.abs(bx - prev.bx) < boxW + 8) {
+            by = Math.min(h - boxH - 4, prev.by + boxH + 4);
+          }
+        }
+        placed.push({ bx, by });
+
+        ctx.fillStyle = 'rgba(10, 12, 15, 0.90)';
+        ctx.fillRect(bx, by, boxW, boxH);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+        ctx.strokeRect(bx, by, boxW, boxH);
+
+        ctx.fillStyle = color;
+        ctx.fillText(tag, bx + padX, by + fontSize + 1);
+        ctx.restore();
+
+        const kindRu = lv.kind === 'UP' ? 'ВВЕРХ' : lv.kind === 'DOWN' ? 'ВНИЗ' : lv.kind === 'TARGET' ? 'ЦЕЛЬ' : lv.kind;
+        drawn.push(`${kindRu} ${lv.price} (${modeTag})`);
+      });
+
+      return drawn;
+    }
+
         const apiLabel = apiSignal === 'UP' ? 'ВВЕРХ' : apiSignal === 'DOWN' ? 'ВНИЗ' : 'ЖДАТЬ';
+        lastCroppedCanvas = croppedCanvas;
+        lastGeminiText = text;
+        const drawnLines = drawGeminiQuoteLines(croppedCanvas, text);
+        const linesNote = drawnLines.length ? ` · линии: ${drawnLines.join(', ')}` : ' · линии котировок не найдены в ответе';
         setBadge('apiBadge', apiSignal, apiLabel);
         document.getElementById('apiMeta').textContent =
-          apiSignal === analysis.signal ? `Совпадает с локальным (${model})` : `Расходится с локальным (${model})`;
-        out.textContent = `[ПО КЛЮЧУ / GEMINI] Вердикт: ${apiLabel}\n\n${text}`;
+          `Модель: ${model}${apiConfidence !== '-' ? ` · уверенность: ${apiConfidence}` : ''}${planNote}${linesNote}`;
+        out.textContent = text;
       } catch (e) {
         apiSignal = 'ERR';
         setBadge('apiBadge', 'WAIT', 'СЕТЬ');
@@ -906,9 +1070,8 @@
         time: new Date().toLocaleTimeString('ru-RU'),
         tf: document.getElementById('tf').value,
         exp: document.getElementById('exp').selectedOptions[0].text,
-        localSig: analysis ? analysis.signal : '-',
         apiSig: apiSignal,
-        conf: analysis ? analysis.confidence + '%' : '-',
+        conf: apiConfidence,
         result
       });
       localStorage.setItem('smc_gen_logs', JSON.stringify(logs.slice(0, 50)));
@@ -917,8 +1080,8 @@
     function renderLogs() {
       const logs = JSON.parse(localStorage.getItem('smc_gen_logs') || '[]');
       document.getElementById('logBody').innerHTML = logs.map(l =>
-        `<tr><td>${l.time}</td><td>${l.tf}</td><td>${l.exp}</td><td>${l.localSig || l.signal || '-'}</td><td>${l.apiSig || '-'}</td><td>${l.conf}</td><td><b>${l.result}</b></td></tr>`
-      ).join('') || '<tr><td colspan="7" style="color:#8b949e;">Пока пусто</td></tr>';
+        `<tr><td>${l.time}</td><td>${l.tf}</td><td>${l.exp}</td><td>${l.apiSig || '-'}</td><td>${l.conf || '-'}</td><td><b>${l.result}</b></td></tr>`
+      ).join('') || '<tr><td colspan="6" style="color:#8b949e;">Пока пусто</td></tr>';
     }
     function clearLogs() { localStorage.removeItem('smc_gen_logs'); renderLogs(); }
 
