@@ -31,6 +31,24 @@
       padding: 12px; display: flex; flex-direction: column; gap: 10px;
     }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+    .row-top-compact {
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.65fr 0.7fr 1.1fr;
+      gap: 6px;
+      align-items: end;
+    }
+    .row-top-compact input, .row-top-compact select {
+      padding: 7px 6px;
+      font-size: 12px;
+      min-width: 0;
+    }
+    .row-top-compact label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 10.5px;
+      margin-bottom: 3px;
+    }
     .stack-col { display: flex; flex-direction: column; gap: 8px; }
     label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; }
     input, select, button {
@@ -73,6 +91,11 @@
       white-space: pre-wrap; font-size: 12.5px; line-height: 1.5;
       min-height: 96px; max-height: 340px; overflow-y: auto;
     }
+    .api-meta-quote { font-size: 14px; font-weight: 700; line-height: 1.4; margin-top: 2px; }
+    .quote-up { color: #4ade80; font-size: 15px; font-weight: 800; }
+    .quote-down { color: #f87171; font-size: 15px; font-weight: 800; }
+    .quote-wait { color: #fbbf24; font-size: 14.5px; font-weight: 700; }
+    .quote-line { display: block; margin: 2px 0; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { border-bottom: 1px solid var(--border); padding: 6px; text-align: left; }
     th { color: var(--muted); font-weight: 500; }
@@ -100,53 +123,47 @@
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>SMC Generator</h1>
-      <div class="sub">Авторасчёт уровней, OB, FVG, фракталов и волн от конца графика как точки входа</div>
-    </div>
-    <div class="timer" id="timerDisplay">00:00</div>
-  </header>
+
+
+  <div class="timer" id="timerDisplay" style="display:none;">00:00</div>
 
   <div class="wrap">
     <div class="card">
-      <div class="row">
+      <div class="row-top-compact">
         <div>
-          <label>Скрин 5м (основной, файл/drag&amp;drop/Ctrl+V)</label>
+          <label>Скрин 5м</label>
           <input type="file" id="fileInput" accept="image/*" />
         </div>
         <div>
-          <label>Доп. скрин 1м (опционально для уточнения)</label>
+          <label>Скрин 1м</label>
           <input type="file" id="fileInputM1" accept="image/*" />
         </div>
-        <div class="stack-col">
-          <div>
-            <label>Таймфрейм (основной)</label>
-            <select id="tf">
-              <option>M1</option><option>M2</option><option selected>M5</option>
-              <option>M15</option><option>M30</option><option>H1</option><option>H4</option>
-            </select>
-          </div>
-          <div>
-            <label>Экспирация</label>
-            <select id="exp">
-              <option value="60">1 мин</option>
-              <option value="180">3 мин</option>
-              <option value="240">4 мин</option>
-              <option value="300" selected>5 мин</option>
-              <option value="360">6 мин</option>
-              <option value="420">7 мин</option>
-              <option value="480">8 мин</option>
-              <option value="540">9 мин</option>
-              <option value="600">10 мин</option>
-              <option value="900">15 мин</option>
-              <option value="1800">30 мин</option>
-              <option value="3600">1 час</option>
-            </select>
-          </div>
+        <div>
+          <label>Таймфрейм</label>
+          <select id="tf">
+            <option>M1</option><option>M2</option><option selected>M5</option>
+            <option>M15</option><option>M30</option><option>H1</option><option>H4</option>
+          </select>
         </div>
         <div>
-          <label>Модель Gemini</label>
+          <label>Экспирация</label>
+          <select id="exp">
+            <option value="60">1 мин</option>
+            <option value="180">3 мин</option>
+            <option value="240">4 мин</option>
+            <option value="300" selected>5 мин</option>
+            <option value="360">6 мин</option>
+            <option value="420">7 мин</option>
+            <option value="480">8 мин</option>
+            <option value="540">9 мин</option>
+            <option value="600">10 мин</option>
+            <option value="900">15 мин</option>
+            <option value="1800">30 мин</option>
+            <option value="3600">1 час</option>
+          </select>
+        </div>
+        <div>
+          <label>Модель</label>
           <select id="model">
             <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
             <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
@@ -776,8 +793,10 @@
         `Первая строка — одно слово: ВВЕРХ, ВНИЗ или ЖДАТЬ.`,
         `Вторая строка — УВЕРЕННОСТЬ: низкая / средняя / высокая.`,
         `Третья строка — ОПТ. ЭКСПИРАЦИЯ: X мин (3–10 мин).`,
-        `Четвёртая строка — КОТИРОВКИ И ПЛАН: если ответ ЖДАТЬ, обязательно укажи конкретную цену/уровень на шкале справа, до которой ждать (вверх и/или вниз), и чётко напиши что делать потом (например: "если закрепится выше X — ВВЕРХ; если пробьёт ниже Y — ВНИЗ"). Если ответ ВВЕРХ или ВНИЗ — укажи целевой уровень и цену отмены.`,
-        `Ниже добавь строки уровней для отрисовки (по одной на уровень, строго в этом формате, Y — вертикальная позиция на картинке в % от верха 0 до низа 100):`,
+        `Четвёртая строка — КОТИРОВКИ И ПЛАН: ВСЕГДА (для ЖДАТЬ, ВВЕРХ и ВНИЗ) указывай конкретные числа со шкалы справа (текущая/вход, цель, отмена). Если ЖДАТЬ — укажи уровни пробоя/отскока вверх и вниз и что делать по закрытии свечи. Если ВВЕРХ или ВНИЗ — обязательно укажи цену цели и цену отмены (без слов «ближайший уровень» без числа).`,
+        `Ниже ВСЕГДА добавляй строки уровней для отрисовки — НЕ ТОЛЬКО при ЖДАТЬ, но и при ВВЕРХ и ВНИЗ! (по одной на уровень, строго в этом формате, Y — вертикальная позиция на картинке в % от верха 0 до низа 100):`,
+        `Если ВВЕРХ — обязательно заполни UP (вход/пробой), TARGET (цель) и DOWN (отмена).`,
+        `Если ВНИЗ — обязательно заполни DOWN (вход/пробой), TARGET (цель) и UP (отмена).`,
         `УРОВЕНЬ: DOWN | <число со шкалы> | <Y% 0..100> | <короткая подпись>`,
         `УРОВЕНЬ: UP | <число со шкалы> | <Y% 0..100> | <короткая подпись>`,
         `УРОВЕНЬ: TARGET | <число со шкалы> | <Y% 0..100> | <короткая подпись>`,
@@ -1032,9 +1051,42 @@
         const drawnLines = drawGeminiQuoteLines(croppedCanvas, text);
         const linesNote = drawnLines.length ? ` · линии: ${drawnLines.join(', ')}` : ' · линии котировок не найдены в ответе';
         setBadge('apiBadge', apiSignal, apiLabel);
-        document.getElementById('apiMeta').textContent =
-          `Модель: ${model}${apiConfidence !== '-' ? ` · уверенность: ${apiConfidence}` : ''}${planNote}${linesNote}`;
-        out.textContent = text;
+        const metaEl = document.getElementById('apiMeta');
+        const escHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+        // Подсвечивает ТОЛЬКО отдельные предложения, где одновременно есть котировка (число с точкой/запятой)
+        // и направление (вверх -> зелёный, вниз -> красный). Всё остальное остаётся обычным текстом.
+        function highlightQuoteSentences(rawText) {
+          const safe = escHtml(rawText);
+          // Разбиваем по концам предложений (точка/!/? + пробел, либо точка с запятой, либо перевод строки),
+          // не разрывая десятичные числа вроде 1.99500
+          const parts = safe.split(/([.!?]+\s+|;\s*|\r?\n)/);
+          let outHtml = '';
+          for (let i = 0; i < parts.length; i += 2) {
+            const seg = parts[i] || '';
+            const sep = parts[i + 1] || '';
+            const hasQuote = /\b\d+[.,]\d+\b/.test(seg);
+            const hasUp = /(?:^|[^а-яёa-z])(вверх|up)(?:$|[^а-яёa-z])/i.test(seg);
+            const hasDown = /(?:^|[^а-яёa-z])(вниз|down)(?:$|[^а-яёa-z])/i.test(seg);
+
+            if (hasQuote && hasUp && !hasDown) {
+              outHtml += `<span class="quote-up">${seg}</span>${sep}`;
+            } else if (hasQuote && hasDown && !hasUp) {
+              outHtml += `<span class="quote-down">${seg}</span>${sep}`;
+            } else {
+              outHtml += seg + sep;
+            }
+          }
+          return outHtml;
+        }
+
+        metaEl.className = 'sub';
+        metaEl.innerHTML =
+          `Модель: ${escHtml(model)}${apiConfidence !== '-' ? ` · уверенность: ${escHtml(apiConfidence)}` : ''}` +
+          (planNote ? `<br>${highlightQuoteSentences(planNote.replace(/^\s*·\s*/, ''))}` : '') +
+          `<br>${escHtml(linesNote.replace(/^\s*·\s*/, ''))}`;
+
+        out.innerHTML = highlightQuoteSentences(text);
       } catch (e) {
         apiSignal = 'ERR';
         setBadge('apiBadge', 'WAIT', 'СЕТЬ');
@@ -1050,18 +1102,18 @@
       timerId = setInterval(() => {
         remaining--;
         renderTimer();
-        if (remaining <= 0) { stopTimer(); document.getElementById('timerDisplay').textContent = '00:00'; }
+        if (remaining <= 0) { stopTimer(); const td = document.getElementById('timerDisplay'); if (td) td.textContent = '00:00'; }
       }, 1000);
     }
     function stopTimer() {
       if (timerId) clearInterval(timerId);
       timerId = null;
-      document.getElementById('timerDisplay').textContent = '00:00';
+      const td = document.getElementById('timerDisplay'); if (td) td.textContent = '00:00';
     }
     function renderTimer() {
       const m = String(Math.floor(remaining / 60)).padStart(2, '0');
       const s = String(remaining % 60).padStart(2, '0');
-      document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+      const td = document.getElementById('timerDisplay'); if (td) td.textContent = `${m}:${s}`;
     }
 
     function saveLog(result) {
